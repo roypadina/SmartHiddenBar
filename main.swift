@@ -314,8 +314,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let label = warning ?? "SmartHiddenBar — items \(h ? "hidden" : "shown")"
         img?.accessibilityDescription = label
         status.button?.image = img
-        status.button?.toolTip = label
-        status.button?.window?.allowsToolTipsWhenApplicationIsInactive = true  // we're never active, so no hover text without this
+        // No toolTip: on macOS 27 a status-item tooltip can stick on screen and follow the pointer (stray banner).
     }
 
     /// Shortcuts (Shortcuts.swift): id 1 = toggle hiding (a left click), 2 = icon bar — works even when macOS hides our own icon.
