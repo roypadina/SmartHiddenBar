@@ -49,7 +49,7 @@ brew install --cask roypadina/tap/smarthiddenbar
 - **Real menu bar icons (optional).** With Screen Recording, the icon bar shows each item's actual menu-bar icon instead of the app icon.
 - **Auto-rehide** after 5 / 10 / 30 / 60 s or as soon as the pointer leaves the menu bar, and **Open at Login**.
 - **Welcome window.** First launch (and once after updating to 1.4.0) explains what SmartHiddenBar does, how to hide and reach items and why it needs Accessibility, and asks for it. Reopen it from Settings → About → Welcome Guide…
-- **Tells you when it can't hide.** The menu bar icon turns into a warning triangle, with a tooltip saying what to do, when Accessibility isn't granted or hiding failed.
+- **Tells you when it can't hide.** The menu bar icon turns into a warning triangle when Accessibility isn't granted (its right-click menu starts with **Grant Accessibility…**) or hiding failed (a click tries again).
 - **Notification Center keeps working:** clicking the clock lifts hiding until Notification Center closes.
 
 ## Install
