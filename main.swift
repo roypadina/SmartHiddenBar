@@ -302,7 +302,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func updateIcon() {
         iconTrusted = AXIsProcessTrusted()
         let h = hidden && !broken && !disabled
-        // Can't hide: a different shape (not a color) with the next step in the tooltip and the accessibility label.
+        // Can't hide: a different shape (not a color) with the next step in the accessibility label.
         let warning = disabled ? nil
             : !iconTrusted ? "SmartHiddenBar needs Accessibility. Click for steps."
             : broken ? "SmartHiddenBar couldn't hide items. Click to try again." : nil
