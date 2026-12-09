@@ -17,34 +17,34 @@ enum GuideApp {
     static func present(_ window: NSWindow) { AccessoryWindows.shared.show(window) }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.7.3"
+    static let reviewedFor = "1.8.0"
 
     static let tour: [GuidePage] = [
-        GuidePage(tour: "menu-bar", introduced: "NEXT",
+        GuidePage(tour: "menu-bar", introduced: "1.8.0",
                   title: "SmartHiddenBar lives in the menu bar",
                   text: "⌘-drag the SmartHiddenBar icon to the right in the menu bar. Every item to its left hides. Right-click the icon for its menu, where this guide lives too.",
                   picture: "A menu bar with a notch, a few app icons and the SmartHiddenBar icon to their right.", art: .menuBar),
-        GuidePage(tour: "click", introduced: "NEXT",
+        GuidePage(tour: "click", introduced: "1.8.0",
                   title: "Click to show, click again for more",
                   text: "On the built-in display, one click shows the hidden items, a second opens the icon bar with what is still off the menu bar, a third hides them. Settings › Click sets this per display.",
                   picture: "Three menu bars: items hidden, items shown, and the icon bar open.", art: .click),
-        GuidePage(tour: "icon-bar", introduced: "NEXT",
+        GuidePage(tour: "icon-bar", introduced: "1.8.0",
                   title: "The icon bar holds the overflow",
                   text: "⌥-click the icon, or press ⌃⌥B (the default shortcut), to open the icon bar: every item that is off the menu bar right now. Click one to use its menu without showing the rest.",
                   picture: "The icon bar open under the SmartHiddenBar icon, with three app icons.", art: .iconBar),
-        GuidePage(tour: "apps", introduced: "NEXT",
+        GuidePage(tour: "apps", introduced: "1.8.0",
                   title: "Every menu bar app in one list",
                   text: "Right-click the icon and open Menu Bar Apps: every third-party menu bar app, by name. Pick one to use its menu under the SmartHiddenBar icon, even while it is hidden.",
                   picture: "The right-click menu with Menu Bar Apps open on a list of apps.", art: .apps),
-        GuidePage(tour: "always-hidden", introduced: "NEXT",
+        GuidePage(tour: "always-hidden", introduced: "1.8.0",
                   title: "Keep some apps always hidden",
                   text: "In Settings › Always Hidden, switch on the apps that stay off the menu bar even while items are shown. Reach them from the icon bar. New menu bar apps can join the list by themselves.",
                   picture: "The Always Hidden section of Settings with two apps switched on.", art: .alwaysHidden),
-        GuidePage(tour: "rehide", introduced: "NEXT",
+        GuidePage(tour: "rehide", introduced: "1.8.0",
                   title: "Items hide again by themselves",
                   text: "Settings › General › Auto-rehide after hides the items again after a few seconds, or when the pointer leaves the menu bar. Hovering or clicking empty menu bar space can show them too.",
                   picture: "The General section of Settings with auto-rehide and the empty menu bar space switches.", art: .general),
-        GuidePage(tour: "reopen", introduced: "NEXT",
+        GuidePage(tour: "reopen", introduced: "1.8.0",
                   title: "If the icon goes missing",
                   text: "macOS can drop the SmartHiddenBar icon when the menu bar is full. Open SmartHiddenBar again from Applications to get Settings, or press a shortcut you set in Settings › Shortcuts.",
                   picture: "The SmartHiddenBar app icon opening the Settings window.", art: .reopen)
@@ -52,7 +52,7 @@ enum GuideApp {
 
     /// What's New pages, one per feature worth showing after an update.
     static let news: [GuidePage] = [
-        GuidePage(news: "guide", introduced: "NEXT",
+        GuidePage(news: "guide", introduced: "1.8.0",
                   title: "New: the SmartHiddenBar Guide",
                   text: "A short guide walks through hiding items, the icon bar and Settings. Open it any time from the right-click menu, About or Settings › General.",
                   picture: "The first page of the SmartHiddenBar Guide.", art: .menuBar, guide: "menu-bar")
