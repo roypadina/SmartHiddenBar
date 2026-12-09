@@ -38,6 +38,9 @@ how you verified your change in the PR.
 1. **Fork** and branch: `git checkout -b feat/my-thing`.
 2. Make your change; build with `./build.sh` and try it on a real menu bar.
 3. Match the surrounding style; no drive-by refactors.
+   A change users can see (new feature, changed behaviour, moved or renamed control) also updates
+   `GuideContent.swift`: a What's New page stamped `"NEXT"` (or `updated: "NEXT"` + `changed:` on the
+   feature's existing page), every guide page that describes it, and the CHANGELOG. Fixes get no page.
 4. Open a **Pull Request** against `main`. CI must be green and the maintainer must approve.
 
 ## Commit messages

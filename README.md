@@ -99,6 +99,8 @@ On first run, follow the Welcome window, then ⌘-drag the SmartHiddenBar icon t
 | Hover an icon in the icon bar | Its app name |
 | Right-click (or ⌃-click) | Show Items / Hide Items · Disable/Enable SmartHiddenBar · Menu Bar Apps ▸ (every third-party menu bar app; pick one to use its menu) · Settings… · About · Support · Quit SmartHiddenBar |
 
+New to SmartHiddenBar? **SmartHiddenBar Guide** in the right-click menu (also in About and Settings › General) opens a short tour. After an update with new features, a short What's New window shows them once.
+
 Settings (sections: General, Click, Shortcuts, Icon Bar, Permissions, Always Hidden, About): Open at Login, auto-rehide (after a delay or when the pointer leaves the bar), hover / empty-space click, what happens to apps with items on both sides of the icon, click mode per display, always-hidden apps and what happens to new ones, five recordable shortcuts (show/hide items, icon bar, list apps, settings, quit; all off by default except the icon bar: click the shortcut, press a combo with ⌃, ⌥ or ⌘; Esc cancels, Delete or Off clears), app icons vs. real menu bar icons, icon size and names in the icon bar, and permission status.
 
 ## How it works
