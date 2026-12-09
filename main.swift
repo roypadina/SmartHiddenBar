@@ -63,6 +63,9 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var supportPromptTask: Task<Void, Never>?  // the pending try ~10 s after a tidy-up
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        let quietLaunch = GuideLauncher.launchedAtLogin  // the guide: read while launching
+        // Ran before the guide arrived: Welcome's flag (1.4.0+) or the first-run hint's (up to 1.3.x), read before Welcome writes it.
+        let existingInstall = UserDefaults.standard.bool(forKey: "didShowWelcome") || UserDefaults.standard.bool(forKey: "firstRunHintShown")
         UserDefaults.standard.register(defaults: ["hidden": true, "iconBarSize": 24.0, "NSInitialToolTipDelay": 200])  // ms
         checkLocation()
         setUpSupportPrompt()
@@ -75,6 +78,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installMainMenu()
         // Sparkle asks on the second launch before any check; never for a bare binary without a bundle.
         if Bundle.main.bundleIdentifier != nil { MainActor.assumeIsolated { _ = Updates.controller } }
+        MainActor.assumeIsolated { GuideLauncher.start(existingInstall: existingInstall, quietLaunch: quietLaunch) }  // after Welcome
         status.autosaveName = "SmartHiddenBar"
         menu.delegate = self
         status.menu = nil  // every click reaches `clicked`; the menu is popped up by hand
@@ -101,6 +105,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opening SmartHiddenBar again (Finder, Raycast) shows Settings: the way in when macOS drops our own icon (MBX-8).
     @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { openSettings() }
+        GuideLauncher.userOpenedApp()  // opens what a login launch held back
         return true
     }
 
@@ -392,6 +397,18 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(row("Settings…", #selector(openSettings), "settingsShortcut", fallback: ","))
         menu.addItem(.separator())
         menu.addItem(row("About SmartHiddenBar", #selector(showAbout), ""))
+        let guide = row("SmartHiddenBar Guide", #selector(showGuide), "")
+        guide.keyEquivalentModifierMask = []  // no modifier, so ⌥ swaps in the alternate below
+        menu.addItem(guide)
+        let allNews = row("Show All What's New Pages", #selector(showAllNews), "")  // hold ⌥: unreleased pages too, for review
+        allNews.keyEquivalentModifierMask = .option
+        allNews.isAlternate = true
+        menu.addItem(allNews)
+        if MainActor.assumeIsolated({ GuideLauncher.hasNews }) {
+            let news = row("What's New in SmartHiddenBar", #selector(showNews), "")
+            if MainActor.assumeIsolated({ GuideLauncher.hasPendingNews }) { news.badge = NSMenuItemBadge(string: "New") }  // after a login launch
+            menu.addItem(news)
+        }
         let kofi = row("Support on Ko-fi ☕", #selector(openKofi), "")
         kofi.keyEquivalentModifierMask = []  // no modifier, so ⌥ swaps in the alternate below
         menu.addItem(kofi)
@@ -408,6 +425,9 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @MainActor @objc func showAbout() { AboutWindow.show() }
     @MainActor @objc func checkForUpdates() { Updates.check() }
+    @MainActor @objc func showGuide() { GuideWindow.showTour() }
+    @MainActor @objc func showNews() { GuideWindow.showNews() }
+    @MainActor @objc func showAllNews() { GuideWindow.showAllNews() }
 
     @objc func openKofi() { NSWorkspace.shared.open(kofiURL) }
 
@@ -564,6 +584,13 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 /// Icon-bar cell: right-click acts like left click (third-party items expose only AXPress, no AXShowMenu).
 final class Cell: NSButton {
     override func rightMouseDown(with e: NSEvent) { performClick(nil) }
+}
+
+// Hidden: renders every guide page offscreen and exits, before anything touches Accessibility, the menu bar or Sparkle.
+if let i = CommandLine.arguments.firstIndex(of: "--render-guide") {
+    let dir = CommandLine.arguments.dropFirst(i + 1).first ?? ProcessInfo.processInfo.environment["RENDER_GUIDE"]
+        ?? NSTemporaryDirectory() + "guide-renders/SmartHiddenBar"
+    exit(MainActor.assumeIsolated { renderGuide(to: URL(fileURLWithPath: dir, isDirectory: true)) } ? 0 : 1)
 }
 
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)  // a menu press blocks until the menu closes

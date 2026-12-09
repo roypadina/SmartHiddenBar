@@ -90,6 +90,7 @@ extension Lister {
         // Welcome, Sparkle, an alert, the icon bar, a menu), any app's menu open, a mouse button down, nobody settled at
         // the desk (input in the last 10 s), or a call.
         guard hidden, assertion != nil, !broken, !disabled, !supportPromptShowing, !bar.isVisible,
+              !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
               RunLoop.main.currentMode != .eventTracking,
               !SupportPanel.screenLocked, SupportPanel.idleSeconds() < 10, !SupportPanel.micInUse(), !SupportPanel.menuOpen(),

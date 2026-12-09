@@ -75,6 +75,9 @@ struct SettingsView: View {
                 }
                 Toggle("Show items when hovering empty menu bar space", isOn: $hoverReveal)
                 Toggle("Click empty menu bar space to show / hide", isOn: $clickEmptyBar)
+                GuideSettingsToggle()
+                Button("SmartHiddenBar Guide") { GuideWindow.showTour() }
+                    .help("A short tour of hiding items, the icon bar and Settings")
                 Picker("Apps on both sides of the icon", selection: $splitApps) {
                     Text("Show").tag("show")
                     Text("Hide").tag("hide")
@@ -274,7 +277,13 @@ struct AboutView: View {
                 Link(destination: URL(string: "https://github.com/roypadina/SmartHiddenBar")!) { Text("GitHub").frame(minWidth: 70) }
                     .buttonStyle(.bordered).controlSize(.large)
             }
-            Link("Report an issue", destination: URL(string: "https://github.com/roypadina/SmartHiddenBar/issues")!).font(.callout)
+            HStack(spacing: 16) {
+                Link("Report an issue", destination: URL(string: "https://github.com/roypadina/SmartHiddenBar/issues")!)
+                Button("SmartHiddenBar Guide") { GuideWindow.showTour() }
+                    .buttonStyle(.link)
+                    .help("A short tour of hiding items, the icon bar and Settings")
+            }
+            .font(.callout)
 
             Divider()
 

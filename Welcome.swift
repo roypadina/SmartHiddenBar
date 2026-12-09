@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 enum WelcomeWindow {
     private static var window: NSWindow?
+    static var isShowing: Bool { window?.isVisible == true }  // the guide waits for it
 
     static func show() {
         if window?.isVisible != true {  // rebuilt each time so the shortcut text is current
