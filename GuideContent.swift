@@ -85,8 +85,10 @@ struct GuidePicture: View {
         ("Rain Watch", "drop", .teal), ("Focus Timer", "timer", .purple)
     ]
 
-    private var shbIcon: some View {
-        Image(nsImage: NSImage(named: "menubar-hidden") ?? NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)!)
+    /// SmartHiddenBar's own menu bar icon for that state (as `updateIcon` draws it).
+    private func shbIcon(shown: Bool) -> some View {
+        Image(nsImage: NSImage(named: shown ? "menubar-shown" : "menubar-hidden")
+              ?? NSImage(systemSymbolName: shown ? "chevron.left" : "chevron.right", accessibilityDescription: nil)!)
             .renderingMode(.template)
     }
 
@@ -97,10 +99,8 @@ struct GuidePicture: View {
             Text("File").fontWeight(.semibold).fixedSize()
             if wide { Text("Edit").fixedSize() }
             Spacer(minLength: 6)
-            RoundedRectangle(cornerRadius: 6).fill(.black).frame(width: wide ? 100 : 80, height: 22)  // the notch
-            Spacer(minLength: 6)
             if shown { ForEach(Self.samples.prefix(3), id: \.name) { Image(systemName: $0.symbol) } }
-            shbIcon
+            shbIcon(shown: shown)
                 .padding(3)
                 .background(mark ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 4))
             Image(systemName: "battery.75percent")
@@ -110,6 +110,9 @@ struct GuidePicture: View {
         .font(.system(size: 12))
         .padding(.horizontal, 10)
         .frame(width: wide ? 470 : 400, height: 26)
+        .overlay(alignment: .leading) {  // the notch, at the same place in every bar
+            RoundedRectangle(cornerRadius: 6).fill(.black).frame(width: wide ? 100 : 80, height: 22).padding(.leading, wide ? 110 : 90)
+        }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator, lineWidth: 0.5))
     }
@@ -131,16 +134,16 @@ struct GuidePicture: View {
             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
     }
 
-    private func step(_ n: Int, _ label: String) -> some View {
-        Text("\(n). \(label)").font(.callout.weight(.semibold)).foregroundStyle(.secondary).frame(width: 66, alignment: .leading)
+    private func step(_ label: String) -> some View {
+        Text(label).font(.callout.weight(.semibold)).foregroundStyle(.secondary).frame(width: 66, alignment: .leading)
     }
 
     private var click: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) { step(1, "Hidden"); menuBar(shown: false, mark: true) }
-            HStack(alignment: .top) { step(2, "Shown"); menuBar(shown: true, mark: true) }
+            HStack(alignment: .top) { step("Hidden"); menuBar(shown: false, mark: true) }
+            HStack(alignment: .top) { step("Click 1"); menuBar(shown: true, mark: true) }
             HStack(alignment: .top) {
-                step(3, "Icon bar")
+                step("Click 2")
                 VStack(alignment: .trailing, spacing: 4) {
                     menuBar(shown: true, mark: true)
                     strip(Self.samples.suffix(2)).padding(.trailing, 70)
@@ -185,7 +188,10 @@ struct GuidePicture: View {
                     menuRow("Disable SmartHiddenBar")
                     menuRow("Menu Bar Apps", submenu: true, selected: true)
                     Divider().padding(.vertical, 3)
+                    menuRow("Check for Updates…")
+                    Divider().padding(.vertical, 3)
                     menuRow("Settings…")
+                    Divider().padding(.vertical, 3)
                     menuRow("About SmartHiddenBar")
                     menuRow("SmartHiddenBar Guide")
                 }
@@ -238,8 +244,8 @@ struct GuidePicture: View {
     private var alwaysHidden: some View {
         section("Always Hidden") {
             popUp("New menu bar apps", "Show normally")
-            ForEach(Array(Self.samples.prefix(4).enumerated()), id: \.offset) { i, app in
-                switchRow(i == 1 || i == 3) { Label { Text(app.name) } icon: { appIcon(app, size: 16) } }
+            ForEach(Array(Self.samples.suffix(4).enumerated()), id: \.offset) { i, app in
+                switchRow(i >= 2) { Label { Text(app.name) } icon: { appIcon(app, size: 16) } }
             }
         }
     }
