@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The Ko-fi card stays away while the Guide or What's New is open, and for up to a day after either opened by itself.
+- The Ko-fi card's receipt says since when it counts ("1,234 tidy-ups since 14 Nov.").
 
 ## [1.7.3] - 2026-12-05
 
