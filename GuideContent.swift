@@ -41,7 +41,7 @@ enum GuideApp {
                   text: "In Settings › Always Hidden, switch on the apps that stay off the menu bar even while items are shown. Reach them from the icon bar. New menu bar apps can join the list by themselves.",
                   picture: "The Always Hidden section of Settings with two apps switched on.", art: .alwaysHidden),
         GuidePage(tour: "rehide", introduced: "1.8.0",
-                  title: "Items hide again by themselves",
+                  title: "Items can hide again by themselves",
                   text: "Settings › General › Auto-rehide after hides the items again after a few seconds, or when the pointer leaves the menu bar. Hovering or clicking empty menu bar space can show them too.",
                   picture: "The General section of Settings with auto-rehide and the empty menu bar space switches.", art: .general),
         GuidePage(tour: "reopen", introduced: "1.8.0",
@@ -199,7 +199,7 @@ struct GuidePicture: View {
             }
             card(width: 170) {
                 VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Self.samples, id: \.name) { app in menuRow(app.name, image: AnyView(appIcon(app, size: 16))) }
+                    ForEach(Self.samples.sorted { $0.name < $1.name }, id: \.name) { app in menuRow(app.name, image: AnyView(appIcon(app, size: 16))) }
                 }
                 .padding(5)
             }
