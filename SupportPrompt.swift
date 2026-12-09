@@ -90,6 +90,7 @@ extension Lister {
         // Welcome, Sparkle, an alert, the icon bar, a menu), any app's menu open, a mouse button down, nobody settled at
         // the desk (input in the last 10 s), or a call.
         guard hidden, assertion != nil, !broken, !disabled, !supportPromptShowing, !bar.isVisible,
+              !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
               RunLoop.main.currentMode != .eventTracking,
               !SupportPanel.screenLocked, SupportPanel.idleSeconds() < 10, !SupportPanel.micInUse(), !SupportPanel.menuOpen(),
@@ -113,6 +114,7 @@ extension Lister {
         // Right now: items whose app the active allow-list leaves off the bar.
         let kept = assertion == nil ? 0 : last.filter { $0.app.bundleIdentifier.map { !allowed.contains($0) } ?? false }.count
         SupportPanel.show(tidyUps: UserDefaults.standard.integer(forKey: Self.supportTidyUpsKey), itemsHidden: kept,
+                          since: UserDefaults.standard.object(forKey: Self.supportInstallDateKey) as? Date,
                           statusItemWindow: iconWindow,
                           onAnswer: { [weak self] answer in self?.answerSupportPrompt(answer, record: record) },
                           onClosed: { [weak self] in self?.supportPromptShowing = false })
@@ -199,7 +201,7 @@ enum SupportPanel {
     /// Transparent room around the card: shadow on top/right, coffee burst on left/bottom.
     static let insets = EdgeInsets(top: 12, leading: 48, bottom: 48, trailing: 12)
 
-    static func show(tidyUps: Int, itemsHidden: Int, statusItemWindow: NSWindow?,
+    static func show(tidyUps: Int, itemsHidden: Int, since: Date? = nil, statusItemWindow: NSWindow?,
                      onAnswer: @escaping (SupportPromptState.Answer) -> Void,
                      onClosed: @escaping @MainActor () -> Void) {
         guard panel == nil else { return }
@@ -216,7 +218,7 @@ enum SupportPanel {
         p.isOpaque = false
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let host = NSHostingView(rootView: SupportPromptView(tidyUps: tidyUps, itemsHidden: itemsHidden))
+        let host = NSHostingView(rootView: SupportPromptView(tidyUps: tidyUps, itemsHidden: itemsHidden, since: since))
         p.contentView = host
         let size = host.fittingSize
         let visible = screen.visibleFrame  // card lands 12pt in from the top-right corner (= the insets)
@@ -228,7 +230,7 @@ enum SupportPanel {
         self.onAnswer = onAnswer
         self.onClosed = onClosed
         AccessibilityNotification.Announcement(
-            "SmartHiddenBar: \(tidyUps.formatted()) tidy-ups, your menu bar out of the way. Tip a coffee on Ko-fi? Options are in the SmartHiddenBar menu: right-click its icon."
+            "SmartHiddenBar: \(tidyUps.formatted()) tidy-ups\(SupportPromptView.sinceText(since).map { " since \($0)" } ?? ""), your menu bar out of the way. Tip a coffee on Ko-fi? Options are in the SmartHiddenBar menu: right-click its icon."
         ).post()
         Task {  // unanswered 5 min, or 2 min without input (walked off): fade away as "Ask me in 2 weeks"
             for _ in 0..<20 {
@@ -335,7 +337,16 @@ enum SupportPanel {
 struct SupportPromptView: View {
     let tidyUps: Int
     let itemsHidden: Int  // right now, 0 = row hidden
+    /// Counting starts at the update that added the card: the title says since when (house rule: literally true).
+    var since: Date? = nil
     var settled = false  // start fully printed, no entry animation (screenshot renders)
+
+    /// "30 Nov", or "30 Nov 2026" when not this year.
+    static func sinceText(_ date: Date?, now: Date = Date()) -> String? {
+        guard let date else { return nil }
+        let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(sameYear ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -352,7 +363,10 @@ struct SupportPromptView: View {
 
     private static let width: CGFloat = 340
     private static let radius: CGFloat = 18
-    private var title: String { "\(tidyUps.formatted()) tidy-ups.\nYour menu bar, out of the way. 🎯" }
+    private var title: String {
+        let since = Self.sinceText(self.since).map { " since \($0)" } ?? ""
+        return "\(tidyUps.formatted()) tidy-ups\(since).\nYour menu bar, out of the way. 🎯"
+    }
 
     var body: some View {
         card

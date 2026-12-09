@@ -1,7 +1,7 @@
 import AppKit
 
 // Self-check for the pure hide logic and the Ko-fi card's ask rules (no app, no Accessibility needed):
-//   swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift tests/main.swift -o build/selfcheck && build/selfcheck
+//   swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift GuideState.swift tests/main.swift -o build/selfcheck && build/selfcheck
 
 /// Our item's frame as the bar currently lays it out; the walks below re-lay it out while they run, like MenuBarAgent.
 final class Bar: @unchecked Sendable {
@@ -91,5 +91,21 @@ precondition((try? JSONDecoder().decode(SupportPromptState.self, from: Data("{}"
 let partial = try! JSONDecoder().decode(SupportPromptState.self, from: Data(#"{"snoozedUntil":0,"futureKey":1}"#.utf8))
 precondition(partial.snoozedUntil == Date(timeIntervalSinceReferenceDate: 0) && partial.shownAt.isEmpty,
              "old or partial state: known keys survive missing and unknown ones")
+
+// Guide pages (GuideContent.swift, read as text: it needs the whole app): each opens with its list, id and stamps on one line,
+// as the release script greps them; ids unique per list; stamps "NEXT" or a version. Lengths and fit: `--render-guide`.
+let guideSource = try! String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("GuideContent.swift"), encoding: .utf8)
+let pageLine = try! NSRegularExpression(pattern: #"GuidePage\((tour|news): "([^"]+)", introduced: "([^"]+)"(, updated: "([^"]+)")?,$"#,
+                                        options: .anchorsMatchLines)
+let pageHits = pageLine.matches(in: guideSource, range: NSRange(guideSource.startIndex..., in: guideSource)).map { m in
+    (1...5).map { Range(m.range(at: $0), in: guideSource).map { String(guideSource[$0]) } }
+}
+precondition(!pageHits.isEmpty && pageHits.count == guideSource.components(separatedBy: "GuidePage(").count - 1,
+             "every GuidePage( opens with its list, id and stamps on one line")
+precondition(Set(pageHits.map { "\($0[0]!) \($0[1]!)" }).count == pageHits.count, "guide page ids unique per list")
+precondition(pageHits.allSatisfy { [$0[2], $0[4]].allSatisfy { s in s.map { $0 == "NEXT" || GuideVersion($0) != nil } ?? true } },
+             "guide stamps are NEXT or a version")
+precondition(guideSource.range(of: #"static let reviewedFor = "[0-9.]+""#, options: .regularExpression) != nil, "reviewedFor on its own line")
 
 print("selfcheck: ok")
