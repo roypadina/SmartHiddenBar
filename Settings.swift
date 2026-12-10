@@ -75,7 +75,6 @@ struct SettingsView: View {
                 }
                 Toggle("Show items when hovering empty menu bar space", isOn: $hoverReveal)
                 Toggle("Click empty menu bar space to show / hide", isOn: $clickEmptyBar)
-                GuideSettingsToggle()
                 Button("SmartHiddenBar Guide") { GuideWindow.showTour() }
                     .help("A short tour of hiding items, the icon bar and Settings")
                 Picker("Apps on both sides of the icon", selection: $splitApps) {
