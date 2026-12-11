@@ -17,7 +17,7 @@ enum GuideApp {
     static func present(_ window: NSWindow) { AccessoryWindows.shared.show(window) }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.8.1"
+    static let reviewedFor = "1.8.2"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.8.0",
@@ -36,9 +36,10 @@ enum GuideApp {
                   title: "Every menu bar app in one list",
                   text: "Right-click the icon and open Menu Bar Apps: every third-party menu bar app, by name. Pick one to use its menu under the SmartHiddenBar icon, even while it is hidden.",
                   picture: "The right-click menu with Menu Bar Apps open on a list of apps.", art: .apps),
-        GuidePage(tour: "always-hidden", introduced: "1.8.0",
+        GuidePage(tour: "always-hidden", introduced: "1.8.0", updated: "1.8.2",
+                  changed: "New menu bar apps: Shown or Hidden, never Always Hidden.",
                   title: "Keep some apps always hidden",
-                  text: "In Settings › Always Hidden, switch on the apps that stay off the menu bar even while items are shown. Reach them from the icon bar. New menu bar apps can join the list by themselves.",
+                  text: "In Settings › Always Hidden, switch on the apps that stay off the menu bar even while items are shown. Reach them from the icon bar. Above the list, choose whether a newly installed menu bar app starts Shown or Hidden.",
                   picture: "The Always Hidden section of Settings with two apps switched on.", art: .alwaysHidden),
         GuidePage(tour: "rehide", introduced: "1.8.0",
                   title: "Items can hide again by themselves",
@@ -55,7 +56,11 @@ enum GuideApp {
         GuidePage(news: "guide", introduced: "1.8.0",
                   title: "New: the SmartHiddenBar Guide",
                   text: "A short guide walks through hiding items, the icon bar and Settings. Open it any time from the right-click menu, About or Settings › General.",
-                  picture: "The first page of the SmartHiddenBar Guide.", art: .menuBar, guide: "menu-bar")
+                  picture: "The first page of the SmartHiddenBar Guide.", art: .menuBar, guide: "menu-bar"),
+        GuidePage(news: "new-apps", introduced: "1.8.2",
+                  title: "New menu bar apps always show up",
+                  text: "A menu bar app installed or relaunched while items were hidden no longer goes missing. In Settings › Always Hidden, choose whether new apps start Shown or Hidden; it never puts them on the Always Hidden list.",
+                  picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden")
     ]
 }
 
@@ -243,7 +248,7 @@ struct GuidePicture: View {
 
     private var alwaysHidden: some View {
         section("Always Hidden") {
-            popUp("New menu bar apps", "Show normally")
+            popUp("New menu bar apps", "Shown")
             ForEach(Array(Self.samples.suffix(4).enumerated()), id: \.offset) { i, app in
                 switchRow(i >= 2) { Label { Text(app.name) } icon: { appIcon(app, size: 16) } }
             }

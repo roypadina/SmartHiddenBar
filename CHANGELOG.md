@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-11
+
+### Fixed
+- A menu bar app installed or relaunched while SmartHiddenBar was hiding no longer goes missing: its icon used to appear neither on the menu bar nor in the icon bar or Menu Bar Apps until SmartHiddenBar was disabled or restarted. This also covers always-hidden apps that relaunch.
+
+### Changed
+- Settings › Always Hidden › New menu bar apps is now Shown or Hidden. Shown keeps a new app on the menu bar until you next hide items; Hidden hides it like the other apps left of the SmartHiddenBar icon. Neither adds it to the Always Hidden list (Hidden used to).
+
 ## [1.8.1] - 2026-12-10
 
 ### Changed

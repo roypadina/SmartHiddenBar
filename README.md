@@ -41,7 +41,7 @@ brew install --cask roypadina/tap/smarthiddenbar
 
 - **One-click hiding.** Move the SmartHiddenBar icon (⌘-drag) and every item to its left hides. Click it (or press your own shortcut, set in Settings) to hide or show them.
 - **Click mode per display.** Show → icon bar → hide (default on the built-in display), plain show / hide (default on external displays), or icon bar only.
-- **Always hidden.** Pick apps that stay off the bar even while items are shown; reach them from the icon bar. Optionally, new menu bar apps go straight onto the list.
+- **Always hidden.** Pick apps that stay off the bar even while items are shown; reach them from the icon bar. Choose whether newly installed menu bar apps start shown or hidden.
 - **Icon bar.** Everything currently off the bar, as a row of icons under SmartHiddenBar's icon: ⌥-click, the click mode, or a keyboard shortcut (⌃⌥B by default, recordable in Settings). Hover an icon for its name; adjustable icon size.
 - **Hover or click empty menu bar space** to show / hide (both optional).
 - **Right-click menu.** Show Items / Hide Items, Disable/Enable SmartHiddenBar (disabled = nothing hidden, always-hidden included, as if quit), a **Menu Bar Apps** submenu listing every third-party menu bar app (icon + name), Settings…, About, Support and Quit SmartHiddenBar. Most have their own recordable shortcut.
@@ -107,7 +107,7 @@ Settings (sections: General, Click, Shortcuts, Icon Bar, Permissions, Always Hid
 
 macOS 27's `MenuBarAgent` has a private "assessment mode" allow-list (`MenuBarClientCore`): while a
 process holds it, the bar shows only the allowed apps plus system items. SmartHiddenBar allows
-itself, the system items, every app whose item sits to the right of its icon, and apps it has seen before that never sat left of it (so a reopened app's icon comes back); apps left of the icon are denied. Hiding is
+itself, the system items, every app whose item sits to the right of its icon, apps it has seen before that never sat left of it (so a reopened app's icon comes back), and running apps that have not shown an item yet (so a new or relaunched app appears, 1.8.2); apps left of the icon are denied. Hiding is
 therefore **per app, not per item** (the API takes app ids only; there is no per-item call). Nothing is moved or modified: quitting SmartHiddenBar
 (or "Show Items") releases the allow-list and the full bar comes back. Item lists and menus are read, and
 menu items pressed, through the Accessibility API (`AXExtrasMenuBar`). Mirroring copies the real menu, closes it, and replays your pick on the real one.

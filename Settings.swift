@@ -127,8 +127,8 @@ struct SettingsView: View {
             if axOK { permissions }
             Section {
                 Picker("New menu bar apps", selection: $newApps) {
-                    Text("Show normally").tag("show")
-                    Text("Always hide").tag("hide")
+                    Text("Shown").tag("show")
+                    Text("Hidden").tag("hide")
                 }
                 ForEach(apps, id: \.id) { app in
                     Toggle(isOn: Binding(
