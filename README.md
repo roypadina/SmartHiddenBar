@@ -125,10 +125,20 @@ menu items pressed, through the Accessibility API (`AXExtrasMenuBar`). Mirroring
 
 ## Privacy
 
-No analytics, and no network access except the update check: SmartHiddenBar asks once (on its second launch)
-whether to check for updates automatically; with your yes it downloads the release feed from GitHub once a day,
-sending nothing about you. It writes a small log to `~/Library/Logs/SmartHiddenBar.log`
-(hide decisions and errors, no personal data) and preferences to the defaults domain `com.roypadina.SmartHiddenBar`.
+**Usage data (on by default).** Once a day SmartHiddenBar sends one anonymous report, so I can see which versions and features are used and what to fix next. The report never holds the names of your menu bar apps, your shortcuts, display names, file paths or anything that identifies you. It holds:
+
+- a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
+- how long ago SmartHiddenBar was first run, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
+- which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as items hidden or shown, auto-rehide time, click mode, whether a shortcut is set (never which keys), how many apps are always hidden, and whether Accessibility and Screen Recording are granted ([the full list](UsageSettings.swift), `UsageSettings.snapshot`);
+- counts since the last report: tidy-ups, times items were shown, icon bar and mirrored menus opened, and which button you chose on the feedback and Ko-fi cards.
+
+The complete list of fields is one function: `UsageData.report` in [UsageData.swift](UsageData.swift). The report goes through a small relay I run on Cloudflare, which stores it (one row per install per day, no IP address) and passes it on to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The first report waits at least 24 hours after you install or update to a version that has the switch.
+
+**Turn it off:** Settings → Usage Data, or `defaults write com.roypadina.SmartHiddenBar usageDataEnabled -bool false`. Off deletes the random ID and any counts not yet sent, and nothing more is sent. Source builds (without the release relay) send nothing and show no switch.
+
+**Bug reports and feature requests** you send from the app (**Report a Bug…**, **Request a Feature…** in the right-click menu) go through the same relay and become public GitHub issues. They hold what you type (title and details, plus a Ko-fi name if you add one), the app and Mac details shown under the checkbox (app version and build, macOS version, Apple Silicon or Intel, Accessibility and Screen Recording granted or not, items hidden, shown or disabled; ticked by default, untick to leave them out), how many seconds the form was open (a bot check) and, only if you tick it, the last 30 lines of the app log with other apps' names and bundle ids and file paths hidden. Source builds open GitHub in your browser instead and send nothing.
+
+The app also writes a small log to `~/Library/Logs/SmartHiddenBar.log` (hide decisions and errors) and preferences to the defaults domain `com.roypadina.SmartHiddenBar`. The only other network access is the update check: SmartHiddenBar asks once (on its second launch) whether to check for updates automatically; with your yes it downloads the release feed from GitHub once a day, sending nothing about you.
 
 ## Updating
 
@@ -162,7 +172,9 @@ by Dwarves Foundation (MIT); see [LICENSE](LICENSE) for its notice.
 
 ## Feature requests and contributions
 
-Have an idea for SmartHiddenBar? [Request a feature](https://github.com/roypadina/SmartHiddenBar/issues/new?template=feature_request.yml) and say what you're trying to do; that matters more than the exact feature. Found a bug? [Report it](https://github.com/roypadina/SmartHiddenBar/issues/new?template=bug_report.yml).
+The quickest way is from the app: **Report a Bug…** or **Request a Feature…** in the SmartHiddenBar right-click menu. No GitHub account needed; your report becomes a public GitHub issue, so leave out anything private.
+
+Or on GitHub: have an idea for SmartHiddenBar? [Request a feature](https://github.com/roypadina/SmartHiddenBar/issues/new?template=feature_request.yml) and say what you're trying to do; that matters more than the exact feature. Found a bug? [Report it](https://github.com/roypadina/SmartHiddenBar/issues/new?template=bug_report.yml).
 
 Code is welcome too: small, focused pull requests, and an issue first for anything bigger. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

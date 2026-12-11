@@ -37,7 +37,7 @@ extension Lister {
     /// starts a cycle, a hide ends it like auto-rehide. Either way they are busy with the bar: no card from an earlier tidy-up.
     func tidyToggled() {
         supportPromptTask?.cancel()
-        if !hidden && !disabled { tidy = .revealed } else { tidyRehiding() }
+        if !hidden && !disabled { tidy = .revealed; count("reveals") } else { tidyRehiding() }
     }
 
     /// A revealed item used: its mirrored menu opened (icon bar, Menu Bar Apps) or the real item clicked.
@@ -73,6 +73,7 @@ extension Lister {
         guard hidden, Date().timeIntervalSince(at) < 5 else { return }  // a later activation isn't this hide's
         let d = UserDefaults.standard
         d.set(d.integer(forKey: Self.supportTidyUpsKey) + 1, forKey: Self.supportTidyUpsKey)
+        count("tidyUps")
         supportPromptTask?.cancel()
         let start = Date()
         supportPromptTask = Task { @MainActor in
@@ -95,10 +96,16 @@ extension Lister {
               RunLoop.main.currentMode != .eventTracking,
               !SupportPanel.screenLocked, SupportPanel.idleSeconds() < 10, !SupportPanel.micInUse(), !SupportPanel.menuOpen(),
               NSEvent.pressedMouseButtons == 0,  // mid-click or drag
-              let installDate = d.object(forKey: Self.supportInstallDateKey) as? Date,
-              supportPrompt.mayAsk(now: now, installDate: installDate, tidyUps: d.integer(forKey: Self.supportTidyUpsKey),
-                                   appVersion: Self.appVersion)
-        else { return }
+              let installDate = d.object(forKey: Self.supportInstallDateKey) as? Date else { return }
+        let tidyUps = d.integer(forKey: Self.supportTidyUpsKey)
+        // Feedback card first (it asks for words, not money); the two cards stay ≥ 14 days apart.
+        if feedbackPrompt.mayAsk(now: now, installDate: installDate, uses: tidyUps, otherCardShownAt: supportPrompt.shownAt.max()) {
+            feedbackPrompt.recordShown(now)
+            return presentFeedbackCard()
+        }
+        if let feedbackShown = feedbackPrompt.shownAt.max(), now < feedbackShown.addingTimeInterval(14 * 86400) { return }
+        if feedbackPrompt.holdsSupportAsk(now: now, appVersion: Self.appVersion) { return }  // a bug report they sent is still open
+        guard supportPrompt.mayAsk(now: now, installDate: installDate, tidyUps: tidyUps, appVersion: Self.appVersion) else { return }
         supportPrompt.recordShown(now)
         presentSupportPrompt()
     }
@@ -109,7 +116,7 @@ extension Lister {
     }
 
     @MainActor func presentSupportPrompt(record: Bool = true) {
-        guard !supportPromptShowing else { return }
+        guard !supportPromptShowing, !feedbackCardShowing else { return }
         supportPromptShowing = true
         // Right now: items whose app the active allow-list leaves off the bar.
         let kept = assertion == nil ? 0 : last.filter { $0.app.bundleIdentifier.map { !allowed.contains($0) } ?? false }.count
@@ -123,6 +130,8 @@ extension Lister {
     func answerSupportPrompt(_ answer: SupportPromptState.Answer, record: Bool) {
         if answer == .support { openKofi() }
         guard record else { return }
+        let name = switch answer { case .support: "supportCard_tip"; case .snooze: "supportCard_snooze"; case .never: "supportCard_never" }
+        count(name)
         supportPrompt.record(answer, now: Date(), appVersion: Self.appVersion)
     }
 
@@ -149,6 +158,7 @@ extension Lister {
     /// a pending try is dropped, and a card still unanswered counts as "Ask me in 2 weeks".
     @objc func supportPromptMakeWay() {
         supportPromptTask?.cancel()
+        if feedbackCardShowing { MainActor.assumeIsolated { FeedbackCardPanel.answer(.notNow) } }  // unanswered = "Not Now"
         guard supportPromptShowing else { return }
         MainActor.assumeIsolated {
             SupportPanel.respond(.snooze)
@@ -177,7 +187,7 @@ private func dyn(light: NSColor, dark: NSColor, hcLight: NSColor? = nil, hcDark:
 }
 
 /// The card's colours (MeetAlert's Theme values; SmartHiddenBar has no theme file).
-private enum Theme {
+enum Theme {
     /// Card base tint over .regularMaterial. Navy-ink, not neutral black.
     static let ink = dyn(light: NSColor(red: 1.00, green: 1.00, blue: 1.00, alpha: 0.45),
                          dark: NSColor(red: 0.05, green: 0.07, blue: 0.13, alpha: 0.55))
@@ -185,6 +195,10 @@ private enum Theme {
                           dark: NSColor(red: 1.00, green: 0.37, blue: 0.36, alpha: 1),    // #FF5E5B
                           hcLight: NSColor(red: 0.64, green: 0.14, blue: 0.13, alpha: 1), // #A32320
                           hcDark: NSColor(red: 1.00, green: 0.53, blue: 0.51, alpha: 1))  // #FF8783
+    /// The feedback card's accent (MeetAlert's calm blue); `onCalm` = text on it, ≥ 4.5:1 in light and dark.
+    static let calm = dyn(light: NSColor(red: 0.04, green: 0.36, blue: 0.83, alpha: 1),  // #0A5CD4
+                          dark: NSColor(red: 0.43, green: 0.66, blue: 1.00, alpha: 1))   // #6EA8FF
+    static let onCalm = dyn(light: .white, dark: NSColor(red: 0.05, green: 0.07, blue: 0.13, alpha: 1))
     /// Ink text on the bright dark-mode fill, white on the deep light-mode fill.
     static let onSignal = dyn(light: .white, dark: NSColor(red: 0.05, green: 0.07, blue: 0.13, alpha: 1))
 }

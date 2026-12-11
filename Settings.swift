@@ -39,6 +39,7 @@ struct SettingsView: View {
     @State var always = lister.alwaysHidden
     @State var apps = menuBarApps()
     @State var asked = false  // Screen Recording already requested once from here: the button opens Settings instead
+    @State var usageData = UsageData.enabled
 
     /// First section while Accessibility is missing (nothing hides without it), otherwise between Icon Bar and Always Hidden.
     var permissions: some View {
@@ -151,6 +152,17 @@ struct SettingsView: View {
             } header: { Text("Always Hidden") } footer: {
                 Text("Stay hidden even when items are shown; reach them from the icon bar.").foregroundStyle(.secondary)
             }
+            if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
+                Section {
+                    Toggle("Share anonymous usage data", isOn: $usageData)
+                        .onChange(of: usageData) { _, on in UsageData.enabled = on }
+                } header: {
+                    Text("Usage Data")
+                } footer: {
+                    Text("Once a day: app version, macOS version, which settings are on and counts such as tidy-ups, with a random ID that isn't tied to you or your Mac. Never app names, shortcuts or file paths. Turning this off deletes the ID.")
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("About") {
                 HStack(spacing: 12) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48).accessibilityHidden(true)
@@ -171,7 +183,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 620)  // ponytail: fixed size, the grouped form scrolls if a section grows
+        .onAppear { usageData = UsageData.enabled }  // `defaults write … usageDataEnabled` may have changed it
+        .frame(width: 460, height: UsageData.endpoint().isEmpty ? 620 : 720)  // ponytail: fixed size, the grouped form scrolls if a section grows
         // ponytail: permission state refreshes when the app reactivates (e.g. back from System Settings), not live.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             axOK = AXIsProcessTrusted()

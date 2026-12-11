@@ -1,7 +1,7 @@
 import AppKit
 
-// Self-check for the pure hide logic and the Ko-fi card's ask rules (no app, no Accessibility needed):
-//   swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift GuideState.swift tests/main.swift -o build/selfcheck && build/selfcheck
+// Self-check for the pure hide logic, the Ko-fi and feedback cards' ask rules and the usage-data report (no app, no Accessibility needed):
+//   swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift GuideState.swift FeedbackKit.swift UsageData.swift UsageSettings.swift tests/main.swift -o build/selfcheck && build/selfcheck
 
 /// Our item's frame as the bar currently lays it out; the walks below re-lay it out while they run, like MenuBarAgent.
 final class Bar: @unchecked Sendable {
@@ -129,5 +129,79 @@ precondition(Set(pageHits.map { "\($0[0]!) \($0[1]!)" }).count == pageHits.count
 precondition(pageHits.allSatisfy { [$0[2], $0[4]].allSatisfy { s in s.map { $0 == "NEXT" || GuideVersion($0) != nil } ?? true } },
              "guide stamps are NEXT or a version")
 precondition(guideSource.range(of: #"static let reviewedFor = "[0-9.]+""#, options: .regularExpression) != nil, "reviewedFor on its own line")
+
+// Feedback card (MeetAlert's FeedbackTests): first ask after 7 days and 10 tidy-ups, 60 days between asks, 3 per install,
+// ≥ 14 days from the Ko-fi card; a sent bug report holds the Ko-fi ask until the next version or 30 days.
+func mayFeedback(_ s: FeedbackPromptState, day d: Double, uses: Int = 20, other: Date? = nil) -> Bool {
+    s.mayAsk(now: install.addingTimeInterval(d * day), installDate: install, uses: uses, otherCardShownAt: other)
+}
+var fb = FeedbackPromptState()
+precondition(!mayFeedback(fb, day: 6.9) && !mayFeedback(fb, day: 8, uses: 9) && mayFeedback(fb, day: 7, uses: 10), "feedback: first ask 7 days and 10 tidy-ups")
+precondition(!fb.holdsSupportAsk(now: install, appVersion: "1.9.0"), "no bug sent: no hold")
+fb.recordBugSent(now: install, appVersion: "1.9.0")
+precondition(fb.holdsSupportAsk(now: install.addingTimeInterval(29 * day), appVersion: "1.9.0"), "bug sent: Ko-fi ask held for 29 days")
+precondition(!fb.holdsSupportAsk(now: install.addingTimeInterval(30 * day), appVersion: "1.9.0"), "... but not 30")
+precondition(!fb.holdsSupportAsk(now: install.addingTimeInterval(day), appVersion: "1.9.1"), "... nor in the next version")
+precondition(try! JSONDecoder().decode(FeedbackPromptState.self, from: JSONEncoder().encode(fb)) == fb, "feedback state round-trips")
+precondition(try! JSONDecoder().decode(FeedbackPromptState.self, from: Data("{}".utf8)) == FeedbackPromptState(), "empty feedback state decodes")
+fb = FeedbackPromptState()
+let fbShown = install.addingTimeInterval(8 * day)
+fb.recordShown(fbShown); fb.record(.notNow, now: fbShown)
+precondition(!mayFeedback(fb, day: 8 + 59) && mayFeedback(fb, day: 8 + 60), "feedback: not now = 60 days")
+fb.record(.report(.bug), now: fbShown)
+precondition(!mayFeedback(fb, day: 8 + 119) && mayFeedback(fb, day: 8 + 120), "feedback: a report = 120 days quiet")
+fb = FeedbackPromptState(); fb.record(.never, now: install)
+precondition(!mayFeedback(fb, day: 5000), "feedback: never is forever")
+fb = FeedbackPromptState()
+for i in 0..<3 { fb.recordShown(install.addingTimeInterval(Double(10 + i * 100) * day)) }
+precondition(!mayFeedback(fb, day: 1000), "feedback: 3 asks per install")
+let koFiShown = install.addingTimeInterval(10 * day)
+precondition(!mayFeedback(FeedbackPromptState(), day: 23.9, other: koFiShown) && mayFeedback(FeedbackPromptState(), day: 24, other: koFiShown),
+             "feedback: 14 days from the Ko-fi card")
+
+// GitHub fallback (no relay): the URL stays short for Hebrew and emoji and prefills the issue-form fields.
+let fbApp = FeedbackApp(name: "SmartHiddenBar", slug: "smarthiddenbar", repo: "roypadina/SmartHiddenBar")
+let longURL = FeedbackClient.githubURL(fbApp, kind: .bug, title: "באג", details: String(repeating: "סמל 🔔 ", count: 600), diagnostics: ["v1"])
+precondition(longURL.absoluteString.utf8.count <= 6000 && longURL.absoluteString.contains("what-happened="), "fallback URL: short, bug field")
+let featureItems = URLComponents(url: FeedbackClient.githubURL(fbApp, kind: .feature, title: "Zoom & Meet", details: "x", diagnostics: ["v1"]),
+                                 resolvingAgainstBaseURL: false)!.queryItems!
+precondition(featureItems.first { $0.name == "template" }?.value == "feature_request.yml" && featureItems.first { $0.name == "title" }?.value == "Zoom & Meet"
+             && featureItems.first { $0.name == "problem" }?.value == "x\n\nv1", "fallback URL: feature template, title, problem field")
+
+// Usage data: the report is the whole list of what is ever sent; pin its keys and the settings snapshot's keys and values.
+precondition(MainActor.assumeIsolated { UsageData.blocked }, "never sends or counts from the self-check")
+let usage = UserDefaults(suiteName: "SmartHiddenBarSelfCheck")!
+usage.removePersistentDomain(forName: "SmartHiddenBarSelfCheck")
+usage.set(["com.secret.app", "com.private.thing"], forKey: "alwaysHidden")
+usage.set("A1:B2", forKey: "toggleShortcut")
+usage.set(["Roy's Studio Display": "toggle"], forKey: "clickModes")
+usage.set(-1, forKey: "autoRehideSeconds")
+let snap = UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle"], launchAtLogin: true, accessibility: true, screenRecording: false)
+precondition(Set(snap.keys) == ["itemsHidden", "disabled", "autoRehide", "hoverReveal", "clickEmptyBar", "splitApps", "newApps", "clickMode", "multiDisplay",
+                                "iconStyle", "iconBarNames", "iconBarSizeDefault", "alwaysHidden", "shortcutToggle", "shortcutBar", "shortcutApps",
+                                "shortcutSettings", "shortcutQuit", "accessibility", "screenRecording", "launchAtLogin"], "settings snapshot keys")
+precondition(snap["alwaysHidden"] == "1-2" && snap["shortcutToggle"] == "true" && snap["shortcutBar"] == "false" && snap["autoRehide"] == "leave"
+             && snap["clickMode"] == "cycle+toggle" && snap["multiDisplay"] == "true" && snap["itemsHidden"] == "true", "settings snapshot values")
+precondition(snap.values.allSatisfy { $0.count <= 12 }, "settings carry enums/bools/buckets only")
+let report = MainActor.assumeIsolated { UsageData.report(installDate: Date(timeIntervalSinceNow: -10 * 86400), settings: snap, counts: ["tidyUps": 3], now: Date()) }
+precondition(Set(report.keys) == ["app", "install", "day", "version", "build", "os", "arch", "lang", "installAge", "settings", "counts"], "report keys")
+precondition(report["installAge"] as? String == "8-30", "install age bucket")
+let reportText = String(data: try! JSONSerialization.data(withJSONObject: report), encoding: .utf8)!
+precondition(!reportText.contains("secret") && !reportText.contains("Studio") && !reportText.contains("A1:B2"), "report holds no app names, displays or shortcuts")
+precondition(UsageData.bucket(0) == "0" && UsageData.bucket(4) == "3-5" && UsageData.bucket(50) == "11+", "buckets")
+usage.removePersistentDomain(forName: "SmartHiddenBarSelfCheck")
+
+// Bug-report log: other apps' names, bundle ids and paths are hidden; plain hide results stay.
+let logLines = [
+    ("2026-12-11T21:25:11Z hide: me 2033 denied +[] -[\"com.padina.my-sms-app\", \"com.roy.languard\"]", "2026-12-11T21:25:11Z hide: me 2033 denied +[] -[<app>, <app>]"),
+    ("2026-12-11T21:36:37Z apps: +[\"com.roy.agentsmonitor x=2252\"] -[]", "2026-12-11T21:36:37Z apps: +[<app>] -[]"),
+    ("2026-12-11T21:40:22Z hide: active 54 allowed, 26 denied", "2026-12-11T21:40:22Z hide: active 54 allowed, 26 denied"),
+    ("2026-12-11T21:40:59Z hide: Secret Tool can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from /Users/roy/Library/Application Support/Secret Tool/Helper.app, LaunchServices: none)",
+     "2026-12-11T21:40:59Z hide: <app> can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from <path>, LaunchServices: none)"),
+    ("2026-12-11T21:41:00Z hide: My Private App kept off the bar by macOS (System Settings › Menu Bar › Allow in the Menu Bar), not by us",
+     "2026-12-11T21:41:00Z hide: <app> kept off the bar by macOS (System Settings › Menu Bar › Allow in the Menu Bar), not by us"),
+    ("2026-12-11T21:41:01Z new menu bar apps, hidden: [\"com.example.newapp\"]", "2026-12-11T21:41:01Z new menu bar apps, hidden: [<app>]"),
+]
+for (raw, expected) in logLines { precondition(UsageSettings.redact(raw) == expected, "log redaction: \(UsageSettings.redact(raw))") }
 
 print("selfcheck: ok")

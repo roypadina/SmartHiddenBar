@@ -20,6 +20,12 @@ fi
 swiftc -O -target arm64-apple-macos27.0 -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   *.swift -o "$APP/Contents/MacOS/SmartHiddenBar"
 cp Info.plist "$APP/Contents/"
+# Relay for Report a Bug + usage data: release builds only, never committed, so forks and source builds post nowhere.
+if [ -n "${FEEDBACK_ENDPOINT:-}" ]; then
+  case "$FEEDBACK_ENDPOINT" in https://*) ;; *) echo "FEEDBACK_ENDPOINT must start with https://" >&2; exit 1;; esac
+  /usr/libexec/PlistBuddy -c "Add :FeedbackEndpoint string '$FEEDBACK_ENDPOINT'" "$APP/Contents/Info.plist"
+fi
+echo "FeedbackEndpoint: ${FEEDBACK_ENDPOINT:-none (reports open GitHub in the browser, no usage data)}"
 I=Assets/icons/$SET
 cp "$I"/menubar-hidden.png "$I"/menubar-hidden@2x.png "$I"/menubar-shown.png "$I"/menubar-shown@2x.png "$I"/AppIcon.icns "$APP/Contents/Resources/"
 rm -rf "$APP/Contents/Frameworks" && mkdir -p "$APP/Contents/Frameworks"

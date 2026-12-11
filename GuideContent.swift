@@ -9,15 +9,15 @@ enum GuideApp {
     static let name = "SmartHiddenBar"
     static let releaseNotes = URL(string: "https://apps.roypadina.synology.me/apps/smarthiddenbar/")!
     static var version: String { Lister.appVersion }
-    /// Other things the guide waits for: Welcome, the Ko-fi card, the icon bar, a shortcut being recorded.
+    /// Other things the guide waits for: Welcome, the Ko-fi and feedback cards, the icon bar, a shortcut being recorded.
     static var isBusy: Bool {
-        WelcomeWindow.isShowing || lister.supportPromptShowing || lister.bar.isVisible || HotKeys.shared.recording != nil
+        WelcomeWindow.isShowing || lister.supportPromptShowing || lister.feedbackCardShowing || lister.bar.isVisible || HotKeys.shared.recording != nil
     }
     /// The app's other windows open the same way: Dock tile while open, forceful activation (AccessoryWindows).
     static func present(_ window: NSWindow) { AccessoryWindows.shared.show(window) }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.8.2"
+    static let reviewedFor = "1.9.0"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.8.0",
