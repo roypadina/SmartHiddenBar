@@ -64,6 +64,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var tidy = Tidy.idle  // the Ko-fi card's success moment, step by step (SupportPrompt.swift)
     var supportPromptShowing = false  // mirrored in the status menu: the card never takes keyboard focus
     var supportPromptTask: Task<Void, Never>?  // the pending try ~10 s after a tidy-up
+    var feedbackCardShowing = false  // same, for the "tell me what's missing" card (FeedbackWiring.swift)
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let quietLaunch = GuideLauncher.launchedAtLogin  // the guide: read while launching
@@ -72,6 +73,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.register(defaults: ["hidden": true, "iconBarSize": 24.0, "NSInitialToolTipDelay": 200])  // ms
         checkLocation()
         setUpSupportPrompt()
+        MainActor.assumeIsolated { setUpFeedback() }
         if UserDefaults.standard.bool(forKey: "didShowWelcome") {
             AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         } else {  // the welcome window explains the Accessibility prompt and asks for it
@@ -389,6 +391,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if supportPromptShowing { addSupportAnswers(to: menu) }
+        if feedbackCardShowing { addFeedbackAnswers(to: menu) }
         func row(_ title: String, _ action: Selector, _ shortcut: String, fallback: String = "") -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: fallback)
             item.target = self
@@ -405,6 +408,15 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(row(MainActor.assumeIsolated { Updates.menuTitle }, #selector(checkForUpdates), ""))
         menu.addItem(.separator())
         menu.addItem(row("Settings…", #selector(openSettings), "settingsShortcut", fallback: ","))
+        menu.addItem(.separator())
+        let bug = row(FeedbackKind.bug.menuTitle, #selector(reportBug), "")
+        bug.keyEquivalentModifierMask = []  // no modifier, so ⌥ swaps in the alternate below
+        menu.addItem(bug)
+        let feedbackPreview = row("Show Feedback Prompt Now", #selector(previewFeedbackCard), "")  // hold ⌥; never recorded
+        feedbackPreview.keyEquivalentModifierMask = .option
+        feedbackPreview.isAlternate = true
+        menu.addItem(feedbackPreview)
+        menu.addItem(row(FeedbackKind.feature.menuTitle, #selector(requestFeature), ""))
         menu.addItem(.separator())
         menu.addItem(row("About SmartHiddenBar", #selector(showAbout), ""))
         let guide = row("SmartHiddenBar Guide", #selector(showGuide), "")
@@ -469,6 +481,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opens the real menu, copies it, closes it, and pops the copy up below `view`. Non-menu items: the press did it.
     func show(_ e: Extra, below view: NSView) {
         tidyUsed()
+        count("appMenuOpened")
         unmonitor()  // our own Escape / menu clicks must not hide the bar the copy is anchored to
         DispatchQueue.main.async { [self] in  // let the status menu finish closing first
             defer { hideBar() }
@@ -495,6 +508,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func showBar() {
         supportPromptMakeWay()
+        count("iconBarOpened")
         unmonitor()
         let win = status.button?.window
         guard let screen = mouseScreen() ?? win?.screen ?? NSScreen.main else { return }
@@ -601,6 +615,12 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-guide") {
     let dir = CommandLine.arguments.dropFirst(i + 1).first ?? ProcessInfo.processInfo.environment["RENDER_GUIDE"]
         ?? NSTemporaryDirectory() + "guide-renders/SmartHiddenBar"
     exit(MainActor.assumeIsolated { renderGuide(to: URL(fileURLWithPath: dir, isDirectory: true)) } ? 0 : 1)
+}
+
+// Hidden, review only: the feedback card and report form as PNGs (FeedbackRender.swift).
+if let i = CommandLine.arguments.firstIndex(of: "--render-feedback") {
+    let dir = CommandLine.arguments.dropFirst(i + 1).first ?? NSTemporaryDirectory() + "feedback-renders/SmartHiddenBar"
+    exit(MainActor.assumeIsolated { renderFeedback(to: URL(fileURLWithPath: dir, isDirectory: true)) } ? 0 : 1)
 }
 
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)  // a menu press blocks until the menu closes

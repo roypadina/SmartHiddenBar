@@ -14,6 +14,6 @@ and the report disclosed, with credit unless you prefer otherwise.
 
 ## Scope
 
-SmartHiddenBar runs entirely on-device and makes no network connections. Relevant areas:
+SmartHiddenBar works on-device. Its network connections are the update check on GitHub (only if you allow it) and, in release builds, the feedback and usage-data relay (see README, Privacy). Relevant areas:
 the Accessibility menu replay (pressing items in other apps' menus), the optional Screen
 Recording icon capture, and the private MenuBarClientCore allow-list call.
