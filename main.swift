@@ -57,6 +57,9 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var denied = Set<String>()  // bundles seen on the bar left of us; parked bundles NOT in here are allowed (fail open)
     var osParked: [pid_t: Date] = [:]  // parked although allowed, since when; .distantPast = logged as macOS-hidden (applyHide)
     var lsChecked = Set<pid_t>()  // allowed processes checked against MenuBarAgent's /Applications rule (applyHide)
+    var seenPids = Set<pid_t>()  // processes that have shown an item on the bar (readAndHide); the rest are allowed (`unseenBundles`)
+    var shownNew = Set<String>()  // new apps kept shown while hiding until the next hide (Settings › New menu bar apps = Shown)
+    var appsWatch: NSKeyValueObservation?  // runningApplications: LSUIElement apps get no didLaunch notification
     var generation = 0  // bumped to make an in-flight activation lose
     var tidy = Tidy.idle  // the Ko-fi card's success moment, step by step (SupportPrompt.swift)
     var supportPromptShowing = false  // mirrored in the status menu: the card never takes keyboard focus
@@ -91,6 +94,13 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKeys.shared.register()
         for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refreshHide), name: n, object: nil)
+        }
+        // A newly launched app's id goes on the list at once, so its first item is placed and listed without waiting for a poll.
+        appsWatch = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                guard let self, self.assertion != nil, !self.unseenNow().isSubset(of: self.allowed) else { return }
+                self.hideNow()
+            }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(reapply), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reapply), name: NSWorkspace.didWakeNotification, object: nil)
@@ -171,7 +181,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rehide = nil
         updateIcon()
         guard !disabled else { return stopHiding() }
-        guard !hidden else { hoverRevealed = false; return hideNow() }
+        guard !hidden else { hoverRevealed = false; shownNew = []; return hideNow() }
         if alwaysHidden.isEmpty { stopHiding() } else { hideNow() }
         let s = UserDefaults.standard.integer(forKey: "autoRehideSeconds")
         if s > 0 { rehide = Timer.scheduledTimer(timeInterval: TimeInterval(s), target: self, selector: #selector(rehideNow), userInfo: nil, repeats: false) }

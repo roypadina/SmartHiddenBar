@@ -58,8 +58,9 @@ extension Lister {
 
     /// AX walk off the main thread (our own item's AX is answered by the main thread), then decide on main.
     /// Runs whether or not we hide: `last` is the inventory the menu and icon bar show.
-    /// "New menu bar apps: Always hide" (Settings): a bundle never seen before goes straight onto the always-hidden list.
-    /// The first run only records what's already there.
+    /// "New menu bar apps" (Settings): Hidden = a never-seen bundle follows its position (new items land leftmost, so it is
+    /// hidden while hiding); Shown = it stays on the bar until the user next hides items (`shownNew`). Never the
+    /// always-hidden list. The first run only records what's already there.
     func noteNewApps(_ all: [Extra]) {
         let d = UserDefaults.standard
         let seen = Set(all.compactMap(\.app.bundleIdentifier).filter { !$0.hasPrefix("com.apple.") })
@@ -67,9 +68,17 @@ extension Lister {
         let fresh = seen.subtracting(known)
         guard !fresh.isEmpty else { return }
         d.set(known.union(fresh).sorted(), forKey: "knownApps")
-        guard d.string(forKey: "newApps") == "hide" else { return }
-        log("new menu bar apps, always hidden: \(fresh.sorted())")
-        d.set(alwaysHidden.union(fresh).sorted(), forKey: "alwaysHidden")
+        let show = d.string(forKey: "newApps") != "hide"
+        log("new menu bar apps, \(show ? "shown" : "hidden"): \(fresh.sorted())")
+        if show { shownNew.formUnion(fresh) }
+    }
+
+    /// Running bundles with no item seen on the bar yet (`unseenBundles`).
+    func unseenNow() -> Set<String> {
+        let running = NSWorkspace.shared.runningApplications.compactMap { a in
+            a.bundleIdentifier.map { (id: $0, path: a.bundleURL?.standardizedFileURL.path, pid: a.processIdentifier) }
+        }
+        return unseenBundles(running, seen: seenPids)
     }
 
     /// Apply at once from the last inventory (the 5 s poll keeps it fresh), then re-read to catch anything that moved.
@@ -110,6 +119,8 @@ extension Lister {
                 }
                 self.last = all
                 self.lastMe = me
+                let alive = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
+                self.seenPids = self.seenPids.union(all.filter { onBar($0.y) }.map(\.app.processIdentifier)).intersection(alive)
                 self.noteNewApps(all)
                 self.applyHide(all, me)
                 if changed { NotificationCenter.default.post(name: inventoryChanged, object: nil) }  // Settings' app list
@@ -153,15 +164,15 @@ extension Lister {
             osParked[pid] = .distantPast
             log("hide: \(e.name) kept off the bar by macOS (System Settings › Menu Bar › Allow in the Menu Bar), not by us")
         }
-        let newly = left.subtracting(denied).subtracting(right), back = denied.intersection(right)
+        let newly = left.subtracting(denied).subtracting(right).subtracting(shownNew), back = denied.intersection(right)
         if !newly.isEmpty || !back.isEmpty { log("hide: me \(Int(me.midX)) denied +\(newly.sorted()) -\(back.sorted())") }
-        denied = denied.union(left).subtracting(right)
+        denied = nextDenied(denied, left: left, right: right, shownNew: shownNew)
         let own = Bundle.main.bundleIdentifier ?? "com.roypadina.SmartHiddenBar"
         // System owners too: phase 1 never hides macOS's own items (Now Playing may be bundle-owned, not a system id).
         let system = ["com.apple.MenuBarAgent", "com.apple.controlcenter", "com.apple.systemuiserver"]
         let known = Set(UserDefaults.standard.stringArray(forKey: "knownApps") ?? [])
         let visible = visibleBundles(hidden: hidden, right: right, left: left, parked: parked, known: known, denied: denied)
-        let allow = Set([own] + system).union(visible.subtracting(always)).sorted()
+        let allow = Set([own] + system).union(visible.subtracting(always)).union(unseenNow()).sorted()
         // Allowed but MenuBarAgent can't match it (outside /Applications, or LaunchServices picks another copy): it stays
         // off the bar while we hide, wherever it sits, and its leaving shifts our icon. Say so once per process.
         for e in all {

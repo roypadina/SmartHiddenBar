@@ -65,6 +65,28 @@ precondition(visibleBundles(hidden: true, right: ["com.roy.meetalert"], left: []
 precondition(visibleBundles(hidden: false, right: [], left: [], parked: [], known: known, denied: ["com.padina.vaultbar"])
              == known, "shown: every known app, denied ones too")
 
+// New-app repro 2026-12-11: a never-seen app launched under a list without it was neither on
+// the bar nor in AX until its id was allowed; an always-hidden app relaunched the same way vanished from the icon bar.
+// Running bundles none of whose pids has shown an item yet are allowed, whatever the other rules say.
+let running: [(id: String, path: String?, pid: pid_t)] = [
+    ("com.example.newapp", "/Applications/New App.app", 10),
+    ("com.espanso.espanso", "/Applications/Espanso.app", 11),  // its item is on pid 11 ...
+    ("com.espanso.espanso", "/Applications/Espanso.app", 12),  // ... pid 12 has none
+    ("com.vpn.helper", nil, 13),  // no bundleURL: can't rule out /Applications
+    ("com.apps.old", "/Applications-old/Old.app", 14),  // prefix trap
+    ("com.helper.nested", "/Applications/Host.app/Contents/Library/LoginItems/Helper.app", 15),
+    ("com.appsupport.agent", "/Users/x/Library/Application Support/Agent.app", 16),  // never shows anyway
+]
+precondition(unseenBundles(running, seen: [11]) == ["com.example.newapp", "com.vpn.helper", "com.helper.nested"],
+             "unseen: new app, nil path and nested helper allowed; seen sibling, /Applications-old and App Support not")
+precondition(unseenBundles(running, seen: [10, 11, 13, 15]).isEmpty, "every candidate seen: nothing extra allowed")
+
+// New menu bar apps = Shown: a new app seen left of us stays allowed until the next hide; Hidden (shownNew empty): denied.
+precondition(nextDenied([], left: ["com.example.newapp"], right: [], shownNew: ["com.example.newapp"]).isEmpty,
+             "shown new app: not denied while it waits for the next hide")
+precondition(nextDenied(["com.a"], left: ["com.example.newapp"], right: ["com.a"], shownNew: [])
+             == ["com.example.newapp"], "hidden new app: denied like any app left of us; one seen right of us leaves")
+
 // Ko-fi support card: MeetAlert's ask rules, counted in tidy-ups (reveal → use → auto-hide).
 let day = SupportPromptState.day, install = Date(timeIntervalSince1970: 1_794_528_000)  // 2026-11-13
 func mayAsk(_ s: SupportPromptState, day d: Double, tidyUps: Int = 50, version: String = "1.7.0") -> Bool {

@@ -97,6 +97,23 @@ func visibleBundles(hidden: Bool, right: Set<String>, left: Set<String>, parked:
     hidden ? right.union(parked.union(known).subtracting(denied)) : right.union(left).union(parked).union(known)
 }
 
+/// Running bundles none of whose processes has shown an item on the bar yet (`seen`): allowed whatever the other rules say.
+/// An item reaches the bar and the AX tree only while its bundle is allowed, and stays listed once seen even if hidden later
+/// (live probes 2026-12-11), so a never-allowed item (a new install, a relaunched always-hidden or left app) was invisible
+/// to us and to the user for good. Per bundle over all its pids (Espanso, OneDrive run an item-less sibling); nil path
+/// counts, since a nil bundleURL isn't proof it runs outside /Applications. Elsewhere MenuBarAgent never shows it anyway.
+func unseenBundles(_ running: [(id: String, path: String?, pid: pid_t)], seen: Set<pid_t>) -> Set<String> {
+    let candidates = running.filter { $0.path.map { $0.hasPrefix("/Applications/") } ?? true }
+    let seenIds = Set(running.filter { seen.contains($0.pid) }.map(\.id))
+    return Set(candidates.map(\.id)).subtracting(seenIds)
+}
+
+/// Bundles hidden while hiding: seen left of us, until seen right of us. New apps kept shown (`shownNew`, Settings › New
+/// menu bar apps = Shown) stay out until the user next hides items.
+func nextDenied(_ denied: Set<String>, left: Set<String>, right: Set<String>, shownNew: Set<String>) -> Set<String> {
+    denied.union(left).subtracting(right).subtracting(shownNew)
+}
+
 /// Bundles kept on the bar while hiding. The allow-list is per bundle, so an app with items on both sides of our icon is
 /// shown whole, or hidden whole with Settings › "Apps on both sides of the icon" = Hide (`splitHides`).
 func rightOfUs(_ right: Set<String>, _ left: Set<String>, splitHides: Bool) -> Set<String> {
