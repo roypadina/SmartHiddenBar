@@ -174,7 +174,7 @@ let usage = UserDefaults(suiteName: "SmartHiddenBarSelfCheck")!
 usage.removePersistentDomain(forName: "SmartHiddenBarSelfCheck")
 usage.set(["com.secret.app", "com.private.thing"], forKey: "alwaysHidden")
 usage.set("A1:B2", forKey: "toggleShortcut")
-usage.set(["Roy's Studio Display": "toggle"], forKey: "clickModes")
+usage.set(["Studio Display": "toggle"], forKey: "clickModes")
 usage.set(-1, forKey: "autoRehideSeconds")
 let snap = UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle"], launchAtLogin: true, accessibility: true, screenRecording: false)
 precondition(Set(snap.keys) == ["itemsHidden", "disabled", "autoRehide", "hoverReveal", "clickEmptyBar", "splitApps", "newApps", "clickMode", "multiDisplay",
@@ -183,6 +183,9 @@ precondition(Set(snap.keys) == ["itemsHidden", "disabled", "autoRehide", "hoverR
 precondition(snap["alwaysHidden"] == "1-2" && snap["shortcutToggle"] == "true" && snap["shortcutBar"] == "false" && snap["autoRehide"] == "leave"
              && snap["clickMode"] == "cycle+toggle" && snap["multiDisplay"] == "true" && snap["itemsHidden"] == "true", "settings snapshot values")
 precondition(snap.values.allSatisfy { $0.count <= 12 }, "settings carry enums/bools/buckets only")
+precondition(UsageSettings.snapshot(usage, clickModes: [], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "none", "no screens: none")
+precondition(UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle", "bar", "x"], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "other",
+             "click mode value stays within the relay's 16 characters")
 let report = MainActor.assumeIsolated { UsageData.report(installDate: Date(timeIntervalSinceNow: -10 * 86400), settings: snap, counts: ["tidyUps": 3], now: Date()) }
 precondition(Set(report.keys) == ["app", "install", "day", "version", "build", "os", "arch", "lang", "installAge", "settings", "counts"], "report keys")
 precondition(report["installAge"] as? String == "8-30", "install age bucket")
@@ -193,13 +196,17 @@ usage.removePersistentDomain(forName: "SmartHiddenBarSelfCheck")
 
 // Bug-report log: other apps' names, bundle ids and paths are hidden; plain hide results stay.
 let logLines = [
-    ("2026-12-11T21:25:11Z hide: me 2033 denied +[] -[\"com.padina.my-sms-app\", \"com.roy.languard\"]", "2026-12-11T21:25:11Z hide: me 2033 denied +[] -[<app>, <app>]"),
-    ("2026-12-11T21:36:37Z apps: +[\"com.roy.agentsmonitor x=2252\"] -[]", "2026-12-11T21:36:37Z apps: +[<app>] -[]"),
+    ("2026-12-11T21:25:11Z hide: me 2033 denied +[] -[\"com.example.one\", \"com.example.two\"]", "2026-12-11T21:25:11Z hide: me 2033 denied +[] -[<app>, <app>]"),
+    ("2026-12-11T21:36:37Z apps: +[\"com.example.three x=2252\"] -[]", "2026-12-11T21:36:37Z apps: +[<app>] -[]"),
     ("2026-12-11T21:40:22Z hide: active 54 allowed, 26 denied", "2026-12-11T21:40:22Z hide: active 54 allowed, 26 denied"),
-    ("2026-12-11T21:40:59Z hide: Secret Tool can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from /Users/roy/Library/Application Support/Secret Tool/Helper.app, LaunchServices: none)",
-     "2026-12-11T21:40:59Z hide: <app> can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from <path>, LaunchServices: none)"),
+    ("2026-12-11T21:40:59Z hide: Secret Tool can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from /Users/someone/Library/Application Support/Secret Tool/Helper.app, LaunchServices: none)",
+     "2026-12-11T21:40:59Z hide: <app> can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from <path>, LaunchServices: <path>)"),
     ("2026-12-11T21:41:00Z hide: My Private App kept off the bar by macOS (System Settings › Menu Bar › Allow in the Menu Bar), not by us",
      "2026-12-11T21:41:00Z hide: <app> kept off the bar by macOS (System Settings › Menu Bar › Allow in the Menu Bar), not by us"),
+    ("2026-12-11T21:40:59Z hide: Foo can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from /Users/someone/Applications/Foo.app/Contents/Library/LoginItems/Foo Helper.app, LaunchServices: /Applications/Foo.app/Contents/Library/LoginItems/Foo Helper.app)",
+     "2026-12-11T21:40:59Z hide: <app> can't stay on the bar while hiding: macOS shows only apps run from /Applications (runs from <path>, LaunchServices: <path>)"),
+    ("2026-12-11T21:42:00Z launch: running /Users/someone/Dev/Some App.app, LaunchServices resolves /Applications/Some App.app", "2026-12-11T21:42:00Z launch: running <path>, LaunchServices resolves <path>"),
+    ("2026-12-11T21:42:01Z launch: unregistering duplicate /Volumes/X/SmartHiddenBar.app from LaunchServices", "2026-12-11T21:42:01Z launch: unregistering duplicate <path> from LaunchServices"),
     ("2026-12-11T21:41:01Z new menu bar apps, hidden: [\"com.example.newapp\"]", "2026-12-11T21:41:01Z new menu bar apps, hidden: [<app>]"),
 ]
 for (raw, expected) in logLines { precondition(UsageSettings.redact(raw) == expected, "log redaction: \(UsageSettings.redact(raw))") }

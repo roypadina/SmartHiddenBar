@@ -90,7 +90,7 @@ extension Lister {
         // Not now: the bar not tidy any more (shown, failed, disabled), SmartHiddenBar's own UI up (Settings, About,
         // Welcome, Sparkle, an alert, the icon bar, a menu), any app's menu open, a mouse button down, nobody settled at
         // the desk (input in the last 10 s), or a call.
-        guard hidden, assertion != nil, !broken, !disabled, !supportPromptShowing, !bar.isVisible,
+        guard hidden, assertion != nil, !broken, !disabled, !supportPromptShowing, !feedbackCardShowing, !bar.isVisible,
               !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
               RunLoop.main.currentMode != .eventTracking,

@@ -13,7 +13,9 @@ enum UsageSettings {
         }
         func shortcut(_ key: String) -> String { String(!(d.string(forKey: key) ?? "").isEmpty) }
         let rehide = d.integer(forKey: "autoRehideSeconds")
-        let modes = Set(clickModes.map { ["cycle", "toggle", "bar"].contains($0) ? $0 : "other" }).sorted().joined(separator: "+")
+        var modes = Set(clickModes.map { ["cycle", "toggle", "bar"].contains($0) ? $0 : "other" }).sorted().joined(separator: "+")
+        if modes.isEmpty { modes = "none" }  // no screen at tick time
+        if modes.count > 16 { modes = "other" }  // the relay takes values of at most 16 characters
         return [
             "itemsHidden": String(d.object(forKey: "hidden") as? Bool ?? true),
             "disabled": flag("disabled"),
@@ -22,7 +24,7 @@ enum UsageSettings {
             "clickEmptyBar": flag("clickEmptyBar"),
             "splitApps": choice("splitApps", ["show", "hide"], "show"),
             "newApps": choice("newApps", ["show", "hide"], "show"),
-            "clickMode": modes.isEmpty ? "?" : modes,
+            "clickMode": modes,
             "multiDisplay": String(clickModes.count > 1),
             "iconStyle": choice("iconStyle", ["app", "real"], "app"),
             "iconBarNames": flag("iconBarNames"),
@@ -44,7 +46,10 @@ enum UsageSettings {
         var s = line
         for (pattern, template) in [
             (#"hide: .+? (can't stay on the bar|kept off the bar by macOS)"#, "hide: <app> $1"),
-            (#"/(?:Applications|Users|Library|System|Volumes|opt|private)/[^,)]*?\.app"#, "<path>"),
+            (#"\(runs from .*\)$"#, "(runs from <path>, LaunchServices: <path>)"),
+            (#"launch: unregistering duplicate .+ from LaunchServices"#, "launch: unregistering duplicate <path> from LaunchServices"),
+            (#"launch: running .+, LaunchServices resolves .+$"#, "launch: running <path>, LaunchServices resolves <path>"),
+            (#"/(?:Applications|Users|Library|System|Volumes|opt|private)/[^,)]*"#, "<path>"),
             (#"/Users/[^/\s]+"#, "/Users/<user>"),
             (#""[^"]*""#, "<app>"),
         ] { s = s.replacingOccurrences(of: pattern, with: template, options: .regularExpression) }

@@ -128,7 +128,7 @@ menu items pressed, through the Accessibility API (`AXExtrasMenuBar`). Mirroring
 **Usage data (on by default).** Once a day SmartHiddenBar sends one anonymous report, so I can see which versions and features are used and what to fix next. The report never holds the names of your menu bar apps, your shortcuts, display names, file paths or anything that identifies you. It holds:
 
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
-- how long ago SmartHiddenBar was first run, in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
+- how long ago SmartHiddenBar was first run (or first run with the version that added the Ko-fi card), in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as items hidden or shown, auto-rehide time, click mode, whether a shortcut is set (never which keys), how many apps are always hidden, and whether Accessibility and Screen Recording are granted ([the full list](UsageSettings.swift), `UsageSettings.snapshot`);
 - counts since the last report: tidy-ups, times items were shown, icon bar and mirrored menus opened, and which button you chose on the feedback and Ko-fi cards.
 
