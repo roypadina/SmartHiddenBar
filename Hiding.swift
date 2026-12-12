@@ -99,17 +99,23 @@ extension Lister {
         refreshHide()
     }
 
-    @objc func refreshHide() { readAndHide(tries: 3) }
+    @objc func refreshHide() {
+        if AXIsProcessTrusted() != iconTrusted { updateIcon() }  // UI state only: the warning icon follows the Accessibility grant
+        guard AXIsProcessTrusted(), readGate.ask() else { return }
+        readAndHide(tries: 3)
+    }
+
+    /// Releases the read gate; runs the one follow-up read that was asked for meanwhile.
+    func readDone() { if readGate.finished() { refreshHide() } }
 
     /// ponytail: 3 reads 0.3 s apart; still moving after that (a width-changing item right of us) = keep the current list.
+    /// Runs only while holding the read gate (taken in `refreshHide`; never `ask` here: the retry would be refused and the gate never released).
+    /// Every exit calls `readDone`. The retries do not re-check AXIsProcessTrusted (at most 2 after a revoke; harmless).
     func readAndHide(tries: Int) {
-        if AXIsProcessTrusted() != iconTrusted { updateIcon() }  // UI state only: the warning icon follows the Accessibility grant
-        guard AXIsProcessTrusted() else { return }
-        guard readGate.ask() else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             guard let (all, me) = settledRead(extras, ownFrame) else {
                 return DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    guard tries > 1 else { return log("hide: own item kept moving during the read, list unchanged") }
+                    guard tries > 1 else { log("hide: own item kept moving during the read, list unchanged"); return self.readDone() }
                     self.readAndHide(tries: tries - 1)
                 }
             }
@@ -129,7 +135,7 @@ extension Lister {
                 self.noteNewApps(all)
                 self.applyHide(all, me)
                 if changed { NotificationCenter.default.post(name: inventoryChanged, object: nil) }  // Settings' app list
-                if self.readGate.finished() { self.refreshHide() }
+                self.readDone()
             }
         }
     }

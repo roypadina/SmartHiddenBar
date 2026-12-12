@@ -49,9 +49,27 @@ final class SettledReadQATests: QACase {
         if !g.ask() { XCTFail("HARNESS: first read refused") }
         let started = (0..<3).filter { _ in g.ask() }.count
         let followUp = g.finished()
-        knownBug("T-05", "fable check A bug 1: overlapping reads") {
-            XCTAssertEqual(started, 0)
-            XCTAssertTrue(followUp)
-        }
+        XCTAssertEqual(started, 0)
+        XCTAssertTrue(followUp)
+    }
+
+    func test_T06_finishedReadWithNothingAskedStartsNoFollowUp() {
+        var g = ReadGate()
+        XCTAssertTrue(g.ask())
+        XCTAssertFalse(g.finished())
+        XCTAssertTrue(g.ask())
+    }
+
+    func test_T07_readsAskedDuringAFollowUpFoldIntoOneMore() {
+        var g = ReadGate()
+        XCTAssertTrue(g.ask())
+        XCTAssertFalse(g.ask())
+        XCTAssertTrue(g.finished())
+        XCTAssertTrue(g.ask())
+        XCTAssertFalse(g.ask())
+        XCTAssertFalse(g.ask())
+        XCTAssertTrue(g.finished())
+        XCTAssertTrue(g.ask())
+        XCTAssertFalse(g.finished())
     }
 }

@@ -54,8 +54,16 @@ struct ReapplyBurst {
 
 /// Serialises bar reads: `ask` = start a read now?; `finished` = start one follow-up read now?
 struct ReadGate {
-    mutating func ask() -> Bool { true }
-    mutating func finished() -> Bool { false }
+    private var running = false, pending = false
+    mutating func ask() -> Bool {
+        guard !running else { pending = true; return false }
+        running = true; return true
+    }
+    mutating func finished() -> Bool {
+        running = false
+        defer { pending = false }
+        return pending
+    }
 }
 
 /// "keyCode:carbonMods" as stored; nil for anything else (corrupt defaults must not trap in `UInt32(…)`).

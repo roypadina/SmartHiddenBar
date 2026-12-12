@@ -303,15 +303,27 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **Evidence** S1: 21 denied-then-allowed pairs within 120 s in the field log, 9 of them with our item 1–2 pt away from
   its previous x and no app appearing or leaving.
 
-#### T-05 | P1 | unit | XFAIL-S | Bar reads never overlap; a read asked for while one runs is folded into one follow-up
-- Status when built: XFAIL-S (added round 1, fable check A). Needs harness H11.
+#### T-05 | P1 | unit | GUARD | Bar reads never overlap; a read asked for while one runs is folded into one follow-up
+- Status when built: XFAIL-S (added round 1, fable check A); GUARD since F-7. Needs harness H11.
 - **Given** a `ReadGate` (H11); read 1 started and not finished.
 - **When** three more reads are asked for, then read 1 finishes.
 - **Then** none of the three starts while read 1 runs; exactly one follow-up read starts after read 1 finishes.
-- **Today** every caller (5 s poll, each re-apply, each activation's re-read, app launches) starts its own
-  `settledRead` (`Hiding.swift:103-131`); results land in finish order, so an older read can overwrite `last`; each
-  read adds ~50 off-main own-frame calls a second (T-01 exposure).
+- **Was:** every caller (5 s poll, each re-apply, each activation's re-read, app launches) started its own `settledRead`; F-7 makes `ReadGate` real and takes it in `refreshHide`, released on every exit of `readAndHide`.
 - **Evidence** fable check A (missed bug 1): the crash report shows 4 threads inside `settledRead` at once.
+
+#### T-06 | P1 | unit | GUARD | A finished read with nothing asked meanwhile starts no follow-up, and the next read starts at once
+- Status when built: GUARD (F-7).
+- **Given** a `ReadGate`; read 1 started.
+- **When** read 1 finishes with nothing asked; then a read is asked for.
+- **Then** `finished()` is false; the new `ask()` is true.
+- **Catches:** a `finished` that does not clear `running` (the gate stays shut, hiding freezes). Passes on the old stub, so it only guards the new gate.
+
+#### T-07 | P1 | unit | GUARD | Reads asked for during a follow-up fold into one more follow-up
+- Status when built: GUARD (F-7).
+- **Given** a `ReadGate`; read 1 started, one ask refused meanwhile.
+- **When** read 1 finishes, the follow-up starts, two more asks are refused, the follow-up finishes, then one more read is asked and finishes.
+- **Then** `finished()` is true, then true, then false; asks after each finish are true.
+- **Catches:** a `pending` that is not reset in `finished` (an endless follow-up chain); fails on the old stub (`finished` always false).
 
 #### T-04 | P0 | live | DEFERRED | Display changes never crash the app (manual soak)
 - Status when built: stays DEFERRED (manual, never in `qa.sh`).
