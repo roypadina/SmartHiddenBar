@@ -427,14 +427,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** issue #7, fixed in 1.3.3 (`Hiding.swift:85-97`): hiding from a split taken at the old spot hid apps right
   of the icon. No check until now.
 
-#### D-02 | P2 | unit | XFAIL-C | A display switch alone is not a drag: the cached hide is used
-- Status when built: XFAIL-C.
+#### D-02 | P2 | unit | GUARD | A display switch alone is not a drag: the cached hide is used
+- Status when built: GUARD (fixed in F-3; was XFAIL-C).
 - **Given** `sideBySide`; the last read had our item on the built-in bar at midX 1148 (364 pt from its edge); our status
   window's frame is now on the external display's bar, midX 3708 (364 pt from its edge).
 - **When** `ownItemMoved` is asked.
 - **Then** false.
-- **Today** true: raw x is compared (`Hiding.swift:91`), 3708 − 1148 = 2560 > 1, so the instant hide is skipped and
-  hiding waits for settle + walk.
+- **Was** raw x was compared, so a display switch counted as a drag and the instant hide was skipped; now each side's distance from its own display's right edge is compared.
 - **Evidence** C3: 57 "own item moved" lines in the field log, 52 of them jumps of exactly one display width.
 
 #### D-03 | P2 | unit | XFAIL-C | A burst of screen-change / wake events releases the bar once and re-reads it once
@@ -480,6 +479,20 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** that event answers release = yes: a list activated in mid-burst is never kept against a stale layout.
 - **Evidence** fable check A: "release at the first event only" would leave a mid-burst list in place and the trailing
   read finds `allow == allowed` and returns (`Hiding.swift:184`). Today every event releases.
+
+#### D-08 | P2 | unit | GUARD | An own frame from the last read that matches no display counts as moved
+- Status when built: GUARD (added with F-3).
+- **Given** `sideBySide`; the last read had our frame at midX −300 (on no display); our status window is on the primary, 300 pt from its edge.
+- **When** `ownItemMoved` is asked.
+- **Then** true (skip the cache, read fresh).
+- **Catches:** the `barDisplay(lastMe) != nil` guard removed (the garbage distance 300 equals the window's 300, so it would read "not moved"); mutation run, fails. Passes on the unfixed code (raw x differs), so it guards the new fail-safe only.
+
+#### D-09 | P2 | unit | GUARD | A ⌘-drag on the external display is still a move after a display switch
+- Status when built: GUARD (added with F-3).
+- **Given** `sideBySide`; the last read had our item on the built-in bar 364 pt from its edge; the window is now on the external display 300 pt from its edge.
+- **When** `ownItemMoved` is asked.
+- **Then** true.
+- **Catches:** a fix that treats any display switch as "not moved" (the negative of D-02); mutation run, fails. Passes on the unfixed code (raw x differs).
 
 ### N — New, relaunched and re-created items (S3, S4)
 

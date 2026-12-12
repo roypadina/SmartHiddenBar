@@ -47,8 +47,14 @@ func clickToggle(hidden: Bool, latched: Bool) -> (hidden: Bool, latched: Bool) {
     latched ? (hidden, false) : (!hidden, latched)
 }
 
-/// Our status window (AppKit frame) moved since the last read (`lastMe`, AX frame): the cached left/right split is for the old spot.
-func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool { abs(window.midX - lastMe.midX) > 1 }
+/// Our status window (AppKit frame) moved since the last read (`lastMe`, AX frame): the cached left/right split is for the
+/// old spot. Compared as distance from each one's own display's right edge (bars are right-aligned), so a display switch
+/// alone is not a move; either one on no display = moved (skip the cache, read fresh).
+func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool {
+    guard let w = screens.first(where: { $0.frame.contains(CGPoint(x: window.midX, y: window.midY)) }),
+          barDisplay(lastMe.midX, lastMe.minY, screens: screens) != nil else { return true }
+    return abs((w.frame.maxX - window.midX) - fromRight(lastMe.midX, lastMe.minY, screens: screens)) > 1
+}
 
 /// Screen-change / wake events: whether to release the bar now, and whether a delayed read is still due.
 struct ReapplyBurst {

@@ -15,7 +15,17 @@ final class DisplayChangeQATests: QACase {
 
     func test_D02_displaySwitchAloneIsNotADrag() {
         let moved = ownItemMoved(window: window(midX: 3708), lastMe: ax(midX: 1148), screens: Screens.sideBySide)
-        knownBug("D-02", "C3 raw x compared") { XCTAssertFalse(moved) }
+        XCTAssertFalse(moved)
+    }
+
+    func test_D08_lastOwnFrameOnNoDisplayCountsAsMoved() {
+        // lastMe midX -300 is on no display; its garbage distance 300 would equal the window's 300 from the primary's edge
+        XCTAssertTrue(ownItemMoved(window: window(midX: 1212), lastMe: ax(midX: -300), screens: Screens.sideBySide))
+    }
+
+    func test_D09_dragOnTheExternalDisplayAfterASwitchIsStillAMove() {
+        // last read: built-in bar, 364 from its edge; now on the external display, 300 from its edge
+        XCTAssertTrue(ownItemMoved(window: window(midX: 4072 - 300), lastMe: ax(midX: 1512 - 364), screens: Screens.sideBySide))
     }
 
     func test_D03_burstReleasesOnceAndReadsOnce() {
