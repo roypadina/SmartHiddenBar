@@ -77,4 +77,18 @@ final class Round2B7QATests: QACase {
         evidence("then-check.txt", "`generation += 1` before `return` in the unchanged-list exit: \(bump != nil && ret != nil && bump!.lowerBound < ret!.lowerBound)")
         XCTAssertTrue(bump != nil && ret != nil && bump!.lowerBound < ret!.lowerBound, "the unchanged-list exit of applyHide must run `generation += 1` before `return` (drop in-flight activations)")
     }
+
+    /// X-15: the stale-activation branch resets `allowed` (comments ignored), so the next read re-activates a list that is still held.
+    func test_X15_droppedActivationForcesReactivation() {
+        let src = appSource("Hiding.swift")
+        guard let i = src.firstIndex(where: { $0.contains("guard g == generation") }) else { XCTFail("HARNESS: the stale-activation guard is not found"); return }
+        var text = ""
+        for l in src[i...].prefix(4) { let c = l.components(separatedBy: "//")[0]; text += c + "\n"; if c.contains("return") { break } }
+        let afterElse = text.components(separatedBy: "else").dropFirst().joined(separator: "else")
+        let reset = afterElse.range(of: "allowed = []"), ret = afterElse.range(of: "return")
+        let ok = reset != nil && ret != nil && reset!.lowerBound < ret!.lowerBound
+        evidence("given-branch.txt", text)
+        evidence("then-check.txt", "`allowed = []` before `return` in the stale-activation branch: \(ok)")
+        XCTAssertTrue(ok, "the stale-activation branch must run `allowed = []` before `return` (X-15)")
+    }
 }

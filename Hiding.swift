@@ -200,7 +200,7 @@ extension Lister {
         generation += 1
         let g = generation
         restrictMenuBar(to: allow) { [self] a in
-            guard g == generation, hidden || !alwaysHidden.isEmpty else { a?.perform(invalidateSel); return }
+            guard g == generation, hidden || !alwaysHidden.isEmpty else { if let a { a.perform(invalidateSel); allowed = [] }; return }  // stale: the next read re-activates the held list (X-15)
             guard let a else {  // fail open, and stop retrying every 5 s until the user clicks again
                 stopHiding()
                 broken = true
