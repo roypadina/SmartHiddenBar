@@ -65,18 +65,27 @@ func rect(_ e: AXUIElement) -> CGRect {
     return CGRect(origin: p, size: s)
 }
 
+/// A display as the bar logic sees it: AppKit frame (primary first in a list) and where the area right of its notch starts.
+struct BarScreen {
+    var frame: CGRect
+    var notchMinX: CGFloat?
+    static var current: [BarScreen] { NSScreen.screens.map { BarScreen(frame: $0.frame, notchMinX: $0.auxiliaryTopRightArea?.minX) } }
+}
+
 /// AX y within a few points of some screen's top edge. ponytail: 10 pt slack, seen y = 0…2 on macOS 27.
-func onBar(_ y: CGFloat) -> Bool {
-    let h = NSScreen.screens.first?.frame.maxY ?? 0
-    return NSScreen.screens.contains { (-1..<10).contains(y - (h - $0.frame.maxY)) }
+func onBar(_ y: CGFloat) -> Bool { onBar(y, screens: BarScreen.current) }
+func onBar(_ y: CGFloat, screens: [BarScreen]) -> Bool {
+    let h = screens.first?.frame.maxY ?? 0
+    return screens.contains { (-1..<10).contains(y - (h - $0.frame.maxY)) }
 }
 
 /// Distance of AX x from the right edge of the display whose menu bar holds (x, y). Every display's bar is right-aligned
 /// with the same items, and our item reports the active display's bar while other apps may still report another one,
 /// so left/right of us is decided on this, not on raw x. No matching display (parked) = raw x mirrored, unused.
-func fromRight(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
-    let h = NSScreen.screens.first?.frame.maxY ?? 0
-    let s = NSScreen.screens.first { ($0.frame.minX..<$0.frame.maxX).contains(x) && (-1..<10).contains(y - (h - $0.frame.maxY)) }
+func fromRight(_ x: CGFloat, _ y: CGFloat) -> CGFloat { fromRight(x, y, screens: BarScreen.current) }
+func fromRight(_ x: CGFloat, _ y: CGFloat, screens: [BarScreen]) -> CGFloat {
+    let h = screens.first?.frame.maxY ?? 0
+    let s = screens.first { ($0.frame.minX..<$0.frame.maxX).contains(x) && (-1..<10).contains(y - (h - $0.frame.maxY)) }
     return (s?.frame.maxX ?? 0) - x
 }
 
