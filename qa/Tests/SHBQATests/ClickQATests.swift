@@ -40,4 +40,36 @@ final class ClickQATests: QACase {
         XCTAssertFalse(off("e", restricted: false))
         XCTAssertFalse(off("g"))
     }
+
+    func test_X05_staleDuplicatesAreUnregisteredOnlyFromTheRealInstall() {
+        let p = "/Applications/Example.app", build = "/Volumes/Build/Example.app", old = "/Applications/Old/Example.app"
+        let copies = [p, build, old]
+        let a = staleCopies(me: p, resolved: p, copies: copies)
+        let b = staleCopies(me: p, resolved: build, copies: copies)
+        let c = staleCopies(me: p, resolved: nil, copies: copies)
+        let d = staleCopies(me: build, resolved: p, copies: copies)
+        evidence("given-copies.txt", "me = \(p)\ncopies = \(copies)")
+        evidence("then-stale.txt", "a (LS = me): \(a)\nb (LS = build): \(b)\nc (LS = nil): \(c)\nd (run from build, LS = P): \(d)")
+        XCTAssertEqual(a, [])
+        XCTAssertEqual(Set(b), [build, old]); XCTAssertFalse(b.contains(p))
+        XCTAssertEqual(Set(c), [build, old]); XCTAssertFalse(c.contains(p))
+        XCTAssertEqual(d, [])
+    }
+
+    func test_X11_kofiCardAnchorsOnOurIconOnWhicheverDisplayShowsIt() {
+        let sizeOf = { (x: CGFloat, y: CGFloat) in CGRect(x: x, y: y, width: 22, height: 24) }
+        let a = cardAnchored(me: sizeOf(-200, 0), screens: Screens.leftExt)
+        let b = cardAnchored(me: sizeOf(3000, 458), screens: Screens.notchSecondary)
+        let c = cardAnchored(me: sizeOf(1100, 0), screens: Screens.single)
+        let d = cardAnchored(me: sizeOf(0, 982), screens: Screens.single)
+        let e = cardAnchored(me: nil, screens: Screens.single)
+        evidence("then-anchored.txt", "a leftExt (-200,0): \(a)\nb notchSecondary (3000,458): \(b)\nc single (1100,0): \(c)\nd single parked (0,982): \(d)\ne nil: \(e)")
+        knownBug("X-11", "fable check B F-5") {
+            XCTAssertTrue(a, "left display's bar")
+            XCTAssertFalse(b, "behind the secondary display's notch")
+        }
+        XCTAssertTrue(c)
+        XCTAssertFalse(d)
+        XCTAssertFalse(e)
+    }
 }

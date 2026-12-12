@@ -24,4 +24,15 @@ final class NewAppsQATests: QACase {
     func test_N03_readWithoutOurItemForgetsNoProcess() {
         XCTAssertEqual(nextSeen([10, 11], listed: [], onBar: [], alive: [10, 11], ownFound: false), [10, 11])
     }
+
+    func test_N04_appleMenuExtraThatRelaunchesIsAllowedAgain() {
+        let running: [(id: String, path: String?, pid: pid_t)] = [
+            ("com.apple.example.menu", "/System/Applications/Example.app", 21),
+            ("com.apple.example.agent", "/System/Library/CoreServices/Agent.app", 22)]
+        let got = unseenBundles(running, seen: [], hadItem: ["com.apple.example.menu"])
+        evidence("given-running.txt", running.map { "\($0.id) \($0.path ?? "nil") pid \($0.pid)" }.joined(separator: "\n") + "\nhadItem = [com.apple.example.menu]")
+        evidence("then-unseen.txt", got.sorted().joined(separator: "\n"))
+        knownBug("N-04", "forensics S4") { XCTAssertTrue(got.contains("com.apple.example.menu")) }
+        XCTAssertFalse(got.contains("com.apple.example.agent"), "an Apple process that never showed an item must not join the list")
+    }
 }

@@ -150,8 +150,10 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var ls = resolved()
         // Another registered copy (a build folder, Downloads) can win the lookup over /Applications, e.g. after an
         // install re-registers ours: drop the other copies' LaunchServices records (the files stay) and look again.
-        if ls != me, me.hasPrefix("/Applications/") {
-            for url in NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id) where url.resolvingSymlinksInPath().path != me {
+        let urls = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id)
+        let stale = staleCopies(me: me, resolved: ls, copies: urls.map { $0.resolvingSymlinksInPath().path })
+        if !stale.isEmpty {
+            for url in urls where stale.contains(url.resolvingSymlinksInPath().path) {
                 log("launch: unregistering duplicate \(url.path) from LaunchServices")
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister")

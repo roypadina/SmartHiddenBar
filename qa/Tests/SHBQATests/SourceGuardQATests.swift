@@ -85,4 +85,83 @@ final class SourceGuardQATests: QACase {
         XCTAssertFalse(body[1...].contains { $0.contains("return") && !$0.contains("readDone()") && !$0.contains("return DispatchQueue.main.asyncAfter") },
                        "no other early return in readAndHide")
     }
+
+    /// Lines of the function whose declaration line contains `marker`, up to the next `func ` line.
+    private func funcBody(_ src: [String], _ marker: String) -> [String]? {
+        guard let i = src.firstIndex(where: { $0.contains("func ") && $0.contains(marker) }) else { return nil }
+        return [src[i]] + src[(i + 1)...].prefix { !$0.contains("func ") }
+    }
+
+    func test_T09_everyBarHitTestSkipsPointsOverOwnIconAndNeverQueriesOwnElementOffMain() {
+        let hit = "AXUIElementCopyElementAtPosition("
+        var found: [(String, [String])] = []
+        for file in ["main.swift", "SupportPrompt.swift"] {
+            let src = appSource(file)
+            for m in ["clockClicked", "whenOverEmptyBar", "revealedBarClick"] {
+                if let b = funcBody(src, m + "("), b.contains(where: { $0.contains(hit) }) { found.append((m, b)) }
+            }
+        }
+        if found.count < 3 { XCTFail("HARNESS: found \(found.count) hit-test functions, expected 3") }
+        var report: [String] = []
+        var problems: [String] = []
+        for (name, b) in found {
+            let frame = b.firstIndex { $0.contains("status.button?.window?.frame") }, global = b.firstIndex { $0.contains("DispatchQueue.global") }
+            let clear = b.firstIndex { $0.contains("clearOfOwnIcon(") }, at = b.firstIndex { $0.contains(hit) }
+            let ownPid = b.firstIndex { $0.contains("getpid()") && $0.range(of: #"\bpid\("#, options: .regularExpression) != nil }
+            let text = b.firstIndex { $0.contains("text(") }
+            report.append("\(name): frame@\(frame.map(String.init) ?? "-") global@\(global.map(String.init) ?? "-") clearOfOwnIcon@\(clear.map(String.init) ?? "-") hit@\(at.map(String.init) ?? "-") pidCheck@\(ownPid.map(String.init) ?? "-") text@\(text.map(String.init) ?? "-")")
+            if !(frame != nil && global != nil && frame! < global!) { problems.append("\(name): own window frame is not read on main before the hop") }
+            if !(clear != nil && at != nil && clear! < at!) { problems.append("\(name): no clearOfOwnIcon( before the hit test") }
+            if name != "revealedBarClick", let t = text, !(ownPid != nil && ownPid! < t) { problems.append("\(name): no pid(...) vs getpid() check before the first text(") }
+        }
+        evidence("given-functions.txt", report.joined(separator: "\n"))
+        evidence("then-problems.txt", problems.isEmpty ? "none" : problems.joined(separator: "\n"))
+        knownBug("T-09", "fable check B F-2 residual") { XCTAssertTrue(problems.isEmpty, problems.joined(separator: "; ")) }
+    }
+
+    func test_T10_screenListOfABarReadIsCapturedOnTheMainThread() {
+        guard let ex = funcBody(appSource("AX.swift"), "extras("), let rh = funcBody(appSource("Hiding.swift"), "readAndHide"),
+              let ci = funcBody(appSource("Icons.swift"), "captureIcons") else { XCTFail("HARNESS: extras / readAndHide / captureIcons not found"); return }
+        func before(_ b: [String], _ marker: String) -> Bool {
+            guard let c = b.firstIndex(where: { $0.contains("BarScreen.current") }), let m = b.firstIndex(where: { $0.contains(marker) }) else { return false }
+            return c < m
+        }
+        let sig = ex[0].contains("screens:")
+        let reads = ex.dropFirst().contains { $0.contains("BarScreen.current") || $0.contains("NSScreen") }
+        let rhOk = before(rh, "DispatchQueue.global"), ciOk = before(ci, "SCShareableContent")
+        evidence("then-checks.txt", "extras takes screens: \(sig)\nextras body reads BarScreen.current / NSScreen: \(reads)\nreadAndHide captures before global: \(rhOk)\ncaptureIcons captures before SCShareableContent: \(ciOk)")
+        knownBug("T-10", "review F-5 should 3") {
+            XCTAssertTrue(sig, "extras must take screens:")
+            XCTAssertFalse(reads, "extras must not read BarScreen.current / NSScreen")
+            XCTAssertTrue(rhOk, "readAndHide must capture BarScreen.current before DispatchQueue.global")
+            XCTAssertTrue(ciOk, "captureIcons must capture BarScreen.current before SCShareableContent")
+        }
+    }
+
+    func test_U02_unchangedAllowListReHideStillCountsAsATidyUp() {
+        let src = appSource("Hiding.swift")
+        guard let i = src.firstIndex(where: { $0.contains("guard allow != allowed || assertion == nil else") }) else { XCTFail("HARNESS: the unchanged-list guard is not found"); return }
+        let branch = src[i...].prefix(4)
+        var text = ""
+        for l in branch { text += l + "\n"; if l.contains("return") { break } }
+        let afterElse = text.components(separatedBy: "else").dropFirst().joined(separator: "else")
+        let t = afterElse.range(of: "tidyHidden("), r = afterElse.range(of: "return")
+        let ok = t != nil && r != nil && t!.lowerBound < r!.lowerBound
+        evidence("given-branch.txt", text)
+        evidence("then-check.txt", "tidyHidden( before return in the else branch: \(ok)")
+        knownBug("U-02", "forensics S5") { XCTAssertTrue(ok, "applyHide's unchanged-list exit must call tidyHidden() before returning") }
+    }
+
+    func test_X12_hideGateInputsAreWiredToTheAppsState() {
+        guard let b = funcBody(appSource("Hiding.swift"), "applyHide"), let i = b.firstIndex(where: { $0.contains("hideStep(") }) else {
+            XCTFail("HARNESS: hideStep( not found in applyHide"); return
+        }
+        let call = b[i]
+        let store = b[(i + 1)...].contains { $0.contains("ownMissing = gate.missing") }
+        evidence("given-call.txt", call.trimmingCharacters(in: .whitespaces))
+        evidence("then-store.txt", "ownMissing = gate.missing after the call: \(store)")
+        XCTAssertTrue(call.contains("missing: ownMissing"), "hideStep must be passed missing: ownMissing")
+        XCTAssertTrue(call.contains("held: assertion != nil"), "hideStep must be passed held: assertion != nil")
+        XCTAssertTrue(store, "ownMissing = gate.missing must follow the call")
+    }
 }

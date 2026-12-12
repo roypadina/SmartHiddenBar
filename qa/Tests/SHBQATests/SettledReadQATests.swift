@@ -72,4 +72,21 @@ final class SettledReadQATests: QACase {
         XCTAssertTrue(g.ask())
         XCTAssertFalse(g.finished())
     }
+
+    func test_T08_barHitTestPointOverOwnIconIsNeverSentToAccessibility() {
+        let own = CGRect(x: 1100, y: 958, width: 22, height: 24)
+        let probes: [(String, CGPoint, CGRect?)] = [("a-centre", CGPoint(x: 1111, y: 970), own), ("b-left-edge", CGPoint(x: 1100, y: 970), own),
+                                                    ("c-probe-20pt", CGPoint(x: 1105, y: 970), own), ("d-28pt-right", CGPoint(x: 1150, y: 970), own),
+                                                    ("e-no-window", CGPoint(x: 1111, y: 970), nil)]
+        evidence("given-own-frame.txt", "own status window (AppKit) = \(own)\nprobes: \(probes.map { "\($0.0)=\($0.1)" })")
+        let got = probes.map { clearOfOwnIcon($0.1, own: $0.2) }
+        evidence("then-clear.txt", zip(probes, got).map { "\($0.0.0): \($0.1)" }.joined(separator: "\n"))
+        knownBug("T-08", "fable check B F-2 residual") {
+            XCTAssertFalse(got[0], "centre of our icon is hit-tested")
+            XCTAssertFalse(got[1], "left edge of our icon is hit-tested")
+            XCTAssertFalse(got[2], "+20 pt probe over our icon is hit-tested")
+        }
+        XCTAssertTrue(got[3])
+        XCTAssertTrue(got[4])
+    }
 }

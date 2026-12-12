@@ -137,3 +137,20 @@ func isOffBar(visible: Bool, bundle: String, hidden: Bool, disabled: Bool, denie
 func mayRetakeFront(done: Bool, elapsed: TimeInterval, sinceInput: TimeInterval, regular: Bool, windowVisible: Bool) -> Bool {
     !done && elapsed < 1.5 && sinceInput > elapsed && regular && windowVisible
 }
+
+/// Whether an AX hit-test point (AppKit coordinates) is clear of our own status window `own` (read on main), so the
+/// hit test cannot land on our own item. Stub: every point is clear (T-08 stays red until the fix wires it).
+func clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool { true }
+
+/// The Ko-fi card anchors on our icon only while macOS shows it: AX frame `me` on a bar, right of the first display's notch.
+func cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool {
+    guard let me, onBar(me.minY, screens: screens) else { return false }
+    return me.minX >= screens.first?.notchMinX ?? 0
+}
+
+/// Other registered copies of our bundle (paths already symlink-resolved) to unregister from LaunchServices: only when
+/// we run from /Applications and LaunchServices resolves elsewhere. Never our own path.
+func staleCopies(me: String, resolved: String?, copies: [String]) -> [String] {
+    guard resolved != me, me.hasPrefix("/Applications/") else { return [] }
+    return copies.filter { $0 != me }
+}

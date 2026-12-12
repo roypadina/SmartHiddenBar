@@ -130,7 +130,7 @@ func visibleBundles(hidden: Bool, right: Set<String>, left: Set<String>, parked:
 /// (live probes 2026-12-11), so a never-allowed item (a new install, a relaunched always-hidden or left app) was invisible
 /// to us and to the user for good. Per bundle over all its pids (Espanso, OneDrive run an item-less sibling); nil path
 /// counts, since a nil bundleURL isn't proof it runs outside /Applications. Elsewhere MenuBarAgent never shows it anyway.
-func unseenBundles(_ running: [(id: String, path: String?, pid: pid_t)], seen: Set<pid_t>) -> Set<String> {
+func unseenBundles(_ running: [(id: String, path: String?, pid: pid_t)], seen: Set<pid_t>, hadItem: Set<String> = []) -> Set<String> {
     let candidates = running.filter { $0.path.map { $0.hasPrefix("/Applications/") } ?? true }
     let seenIds = Set(running.filter { seen.contains($0.pid) }.map(\.id))
     return Set(candidates.map(\.id)).subtracting(seenIds)

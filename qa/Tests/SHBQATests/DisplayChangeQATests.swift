@@ -114,4 +114,51 @@ final class DisplayChangeQATests: QACase {
         XCTAssertTrue(b.event(at: 1.5, restricted: true).release)
         XCTAssertTrue(b.settling(at: 1.6))
     }
+
+    func test_D15_flappingDisplayHoldsHidingOffForAtMostFifteenSeconds() {
+        var b = ReapplyBurst()
+        for t in stride(from: 0.0, through: 14, by: 2) { _ = b.event(at: t, restricted: false) }
+        let inside = b.settling(at: 14.5)
+        _ = b.event(at: 16, restricted: false)
+        let past = b.settling(at: 16.5)
+        evidence("given-events.txt", "events at t = 0, 2, ..., 14, 16 (none restricted)")
+        evidence("then-settling.txt", "settling(14.5) = \(inside)\nsettling(16.5) = \(past)")
+        XCTAssertTrue(inside)
+        knownBug("D-15", "PD-5") { XCTAssertFalse(past, "burst started at 0 is past its 15 s cap at 16.5") }
+    }
+
+    func test_D16_pastTheBurstCapAnEventNoLongerReleasesAHeldList() {
+        var b = ReapplyBurst()
+        _ = b.event(at: 0, restricted: false)
+        _ = b.event(at: 2, restricted: false)
+        let inside = b.event(at: 4, restricted: true).release
+        for t in stride(from: 6.0, through: 16, by: 2) { _ = b.event(at: t, restricted: false) }
+        let past = b.event(at: 18, restricted: true).release
+        evidence("given-events.txt", "events 0, 2 (none); 4 (list held); 6..16 (none); 18 (list held)")
+        evidence("then-release.txt", "t=4 release = \(inside)\nt=18 release = \(past)")
+        XCTAssertTrue(inside)
+        knownBug("D-16", "PD-5") { XCTAssertFalse(past, "past the cap a held list stays held") }
+    }
+
+    func test_D17_aNewBurstStartsItsOwnCap() {
+        var b = ReapplyBurst()
+        for t in stride(from: 0.0, through: 20, by: 2) { _ = b.event(at: t, restricted: false) }
+        let release = b.event(at: 30, restricted: false).release
+        let settling = b.settling(at: 31)
+        evidence("given-events.txt", "events every 2 s 0..20, then t = 30")
+        evidence("then-result.txt", "t=30 release = \(release)\nsettling(31) = \(settling)")
+        XCTAssertTrue(release)
+        XCTAssertTrue(settling)
+    }
+
+    func test_D18_afterAUserActionTheNextEventStartsANewBurstAndReleases() {
+        var b = ReapplyBurst()
+        _ = b.event(at: 0, restricted: false)
+        _ = b.event(at: 1.0, restricted: false)
+        b.userAction()
+        let release = b.event(at: 1.5, restricted: false).release
+        evidence("given-events.txt", "events 0, 1.0; userAction(); event 1.5 (no list held)")
+        evidence("then-release.txt", "release = \(release)")
+        XCTAssertTrue(release)
+    }
 }

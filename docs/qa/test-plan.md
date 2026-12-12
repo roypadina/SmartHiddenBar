@@ -394,7 +394,7 @@ at the three call sites and the two `extras()` callers (source guards). What it 
 system-wide hit test over our own icon in-process (fable check B: unverified). The contract avoids that question by never
 asking it: no hit test at a point over our own icon, and no attribute read of an element whose pid is ours off main.
 
-#### T-08 | P1 | unit | DEFERRED | A bar hit-test point over our own icon is never sent to Accessibility
+#### T-08 | P1 | unit | XFAIL-S | A bar hit-test point over our own icon is never sent to Accessibility
 - Status when built: XFAIL-S. Needs harness H12.
 - Given: our status window's AppKit frame `(1100, 958, 22, 24)` (main reads it before the hit test leaves main).
 - When: `clearOfOwnIcon` (H12) is asked for (a) `(1111, 970)` (centre of our icon), (b) `(1100, 970)` (its left edge),
@@ -408,7 +408,7 @@ asking it: no hit test at a point over our own icon, and no attribute read of an
   queue); `whenOverEmptyBar` probes ±20 pt around the pointer, so a click on bare bar next to our icon probes our icon,
   then reads `kAXRoleAttribute` of the hit element off main (`main.swift:299-300`). Invariant I9.
 
-#### T-09 | P1 | unit | DEFERRED | Every bar hit test skips points over our own icon and never queries our own element off main
+#### T-09 | P1 | unit | XFAIL-S | Every bar hit test skips points over our own icon and never queries our own element off main
 - Status when built: XFAIL-S.
 - Given: `main.swift` and `SupportPrompt.swift` read as text (they are not in the qa package).
 - When: the test finds every function that calls `AXUIElementCopyElementAtPosition(` (`clockClicked`, `whenOverEmptyBar`,
@@ -421,7 +421,7 @@ asking it: no hit test at a point over our own icon, and no attribute read of an
 - Evidence: fable check B § F-2; reviews (F-2 should 1, 2c14883 should). A `revealedBarClick` hit reads only the pid
   (`AXUIElementGetPid`, from the element ref), so it needs no pid check.
 
-#### T-10 | P1 | unit | DEFERRED | The screen list a bar read uses is captured on the main thread
+#### T-10 | P1 | unit | XFAIL-S | The screen list a bar read uses is captured on the main thread
 - Status when built: XFAIL-S.
 - Given: `AX.swift`, `Hiding.swift` and `Icons.swift` read as text.
 - When: the test looks at the `func extras(` body, the `func readAndHide` body and the `func captureIcons` body.
@@ -604,7 +604,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** not settling; the event releases; settling again.
 - **Catches:** `userAction()` that does nothing; mutation run, fails. `userAction` did not exist before F-4.
 
-#### D-15 | P2 | unit | DEFERRED | A display that keeps flapping holds hiding off for at most 15 s
+#### D-15 | P2 | unit | DECISION | A display that keeps flapping holds hiding off for at most 15 s
 - Status when built: DECISION (PD-5; differs from today → the asserts marked below sit in `knownBug("D-15", "PD-5")`).
 - Given: a fresh `ReapplyBurst`; events every 2 s at t = 0, 2, 4, …, 14, none with a restriction held.
 - When: `settling(at: 14.5)` is asked; then an event at t = 16; then `settling(at: 16.5)`.
@@ -614,7 +614,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   off for as long as it flaps.
 - Evidence: fable check B § F-4 ("no cap"); field maximum burst 8 s, so the cap never triggers on field data. PD-5.
 
-#### D-16 | P2 | unit | DEFERRED | Past the burst cap, a screen-change event no longer releases a held list
+#### D-16 | P2 | unit | DECISION | Past the burst cap, a screen-change event no longer releases a held list
 - Status when built: DECISION (PD-5; the past-cap assert sits in `knownBug("D-16", "PD-5")`).
 - Given: a fresh `ReapplyBurst`; events at t = 0 and 2 (no restriction), t = 4 with a restriction held, then 6, 8, …, 16
   (no restriction).
@@ -625,7 +625,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   event would release again: the bar flashes every few seconds while the display flaps.
 - Evidence: PD-5 B. Cost named there: past the cap a list stays held through further events of the same burst.
 
-#### D-17 | P2 | unit | DEFERRED | A new burst starts its own 15 s cap
+#### D-17 | P2 | unit | GUARD | A new burst starts its own 15 s cap
 - Status when built: GUARD.
 - Given: a fresh `ReapplyBurst`; events every 2 s from t = 0 to 20, then quiet.
 - When: an event at t = 30 (10 s gap), then `settling(at: 31)`.
@@ -633,7 +633,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Catches: a burst start that is set once and never reset (31 − 0 ≥ 15 would read "not settling"). Passes on today's
   code (no cap), so it only guards the PD-5 change.
 
-#### D-18 | P2 | unit | DEFERRED | After a user action, the next screen-change event starts a new burst and releases
+#### D-18 | P2 | unit | GUARD | After a user action, the next screen-change event starts a new burst and releases
 - Status when built: GUARD.
 - Given: a fresh `ReapplyBurst`; events at t = 0 and 1.0, no restriction held.
 - When: `userAction()`; then an event at t = 1.5 with no restriction held.
@@ -672,7 +672,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** the field log shows items leaving AX as a group on lock / display sleep. Forgetting them there would
   allow every hidden app for one poll after each unlock. Guards any fix for N-02.
 
-#### N-04 | P2 | unit | DEFERRED | An Apple menu extra that relaunches while hiding is allowed again
+#### N-04 | P2 | unit | XFAIL-S | An Apple menu extra that relaunches while hiding is allowed again
 - Status when built: XFAIL-S (batch B6, round 2). Needs harness H15.
 - Given: running `com.apple.example.menu` from `/System/Applications/Example.app` with pid 21 (relaunched: pid 21 not
   seen), and `com.apple.example.agent` from `/System/Library/CoreServices/Agent.app` with pid 22 (never had an item);
@@ -720,7 +720,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** 1.9.0: the relay rejects a report with an unknown counter name. Its accepted list lives in the relay's
   own repo; this set is the copy to update together with it.
 
-#### U-02 | P2 | unit | DEFERRED | A re-hide that leaves the allow-list unchanged still counts as a tidy-up
+#### U-02 | P2 | unit | XFAIL-S | A re-hide that leaves the allow-list unchanged still counts as a tidy-up
 - Status when built: XFAIL-S (batch B6, round 2). A source guard: the count logic (`tidyHidden`) is right; only one exit
   of `applyHide` does not reach it, which no pure test can see.
 - Given: `Hiding.swift` read as text; the case it guards: always-hidden apps keep a restriction while shown and nothing
@@ -766,7 +766,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   elapsed 1.6; no when already done once; no when the app is not regular or the window is not visible.
 - **Evidence** fixed in 1.7.2 (`Settings.swift:225-241`).
 
-#### X-05 | P2 | unit | DEFERRED | A copy that LaunchServices does not resolve to refuses to run; a stale duplicate is unregistered first
+#### X-05 | P2 | unit | GUARD | A copy that LaunchServices does not resolve to refuses to run; a stale duplicate is unregistered first
 - Status when built: GUARD (batch B6, round 2). Needs harness H14 (the decision out of `checkLocation`; `lsregister`,
   the alert and `exit` stay in `main.swift`).
 - Given: paths already symlink-resolved: we run from P = `/Applications/Example.app`; registered copies = [P,
@@ -814,7 +814,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** no `readGate.ask`; the "kept moving" guard (within its next 3 lines) calls `readDone()`; a `readDone()` follows the `inventoryChanged` post (end of the main block); no other early `return`. `HARNESS:` if a marker is missing.
 - **Catches:** a `readDone()` deleted from an exit (the gate leaks, no read ever runs again, F-1 / F-4 recovery stops), or an `ask` added inside (refused retry, gate never released); mutation run, fails.
 
-#### X-11 | P2 | unit | DEFERRED | The Ko-fi card anchors on our icon on whichever display shows it
+#### X-11 | P2 | unit | XFAIL-S | The Ko-fi card anchors on our icon on whichever display shows it
 - Status when built: XFAIL-S. Needs harness H13.
 - Given: our item's AX frame `me` (22 × 24) from the last read.
 - When: `cardAnchored(me:screens:)` (H13) is asked for (a) `leftExt`, me at `(−200, 0)` (the left display's bar);
@@ -825,7 +825,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   no anchor (the card just fades), (b) gives an anchor at a spot macOS does not show.
 - Evidence: fable check B § F-5 (left open); review of F-5, should 1 (reuse the per-display `barVisibility`).
 
-#### X-12 | P2 | unit | DEFERRED | The hide gate's "missing" and "list held" inputs are wired to the app's state
+#### X-12 | P2 | unit | GUARD | The hide gate's "missing" and "list held" inputs are wired to the app's state
 - Status when built: GUARD.
 - Given: `Hiding.swift` read as text.
 - When: the test looks at the `func applyHide` body.
@@ -923,4 +923,4 @@ B2–B6 changes each built ID's header from `DEFERRED` to its "Status when built
 Round 1 amendment (fable check A): + D-06, D-07, G-05, G-06, K-06, T-05 (batch B5); PD-3 → B, PD-4 → A; D-04 GUARD → DECISION.
 Totals: 45 scenarios. Scheduled: 41 (GUARD 24, XFAIL-C 5, XFAIL-S 7, DECISION 5). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).
 Round 2 amendment (fable check B, reviews): PD-2 decided A (T-03 flips with its fix); PD-5 added (B); + T-08, T-09, T-10, D-15, D-16, D-17, D-18, X-11, X-12; N-04, U-02, X-05 built (all batch B6); T-04 check text allows one extra re-apply line per user action.
-Totals (round 2): 76 scenarios. Built: 63 (GUARD 58, DECISION 5: K-04, T-03, D-04, D-05, N-02; T-03 is the one open XFAIL). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
+Totals (round 2): 76 scenarios. Built: 75 (all but T-04; B6 included). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
