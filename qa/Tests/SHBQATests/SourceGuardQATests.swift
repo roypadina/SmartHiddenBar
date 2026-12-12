@@ -160,7 +160,17 @@ final class SourceGuardQATests: QACase {
         let ok = t != nil && r != nil && t!.lowerBound < r!.lowerBound
         evidence("given-branch.txt", text)
         evidence("then-check.txt", "tidyHidden( before return in the else branch: \(ok)")
-        knownBug("U-02", "forensics S5") { XCTAssertTrue(ok, "applyHide's unchanged-list exit must call tidyHidden() before returning") }
+        XCTAssertTrue(ok, "applyHide's unchanged-list exit must call tidyHidden() before returning")
+    }
+
+    func test_U03_aTidyUpIsCountedAtMostOncePerReHide() {
+        guard let b = funcBody(appSource("SupportPrompt.swift"), "tidyHidden()") else { XCTFail("HARNESS: func tidyHidden not found"); return }
+        let guardAt = b.firstIndex { $0.contains("guard case .hiding") }, reset = b.firstIndex { $0.contains("tidy = .idle") }, count = b.firstIndex { $0.contains("count(\"tidyUps\")") }
+        evidence("given-body.txt", b.joined(separator: "\n"))
+        evidence("then-order.txt", "guard case .hiding@\(guardAt.map(String.init) ?? "-") tidy = .idle@\(reset.map(String.init) ?? "-") count(tidyUps)@\(count.map(String.init) ?? "-")")
+        guard let c = count else { XCTFail("HARNESS: count(\"tidyUps\") not found in tidyHidden"); return }
+        XCTAssertEqual(guardAt, 1, "the `guard case .hiding` line comes first")
+        XCTAssertTrue(reset.map { $0 < c } ?? false, "tidy = .idle comes before the count, so a repeated call is a no-op")
     }
 
     func test_X12_hideGateInputsAreWiredToTheAppsState() {

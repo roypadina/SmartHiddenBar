@@ -61,12 +61,12 @@ extension Lister {
         }
     }
 
-    /// Re-hidden (auto-rehide or by hand): a used reveal now waits for its allow-list to go active (`tidyHidden`).
+    /// Re-hidden (auto-rehide or by hand): a used reveal now waits for its allow-list to go active, or to be found already held (`tidyHidden`).
     func tidyRehiding() {
         if case .used = tidy { tidy = .hiding(Date()) } else { tidy = .idle }
     }
 
-    /// An allow-list went active. Right after the re-hide of a used reveal = one tidy-up: counted, then the card
+    /// An allow-list went active, or was already the one held. Right after the re-hide of a used reveal = one tidy-up: counted, then the card
     /// gets one try ~10 s later.
     func tidyHidden() {
         guard case .hiding(let at) = tidy else { return }

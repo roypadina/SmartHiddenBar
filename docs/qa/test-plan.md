@@ -751,19 +751,28 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** 1.9.0: the relay rejects a report with an unknown counter name. Its accepted list lives in the relay's
   own repo; this set is the copy to update together with it.
 
-#### U-02 | P2 | unit | XFAIL-S | A re-hide that leaves the allow-list unchanged still counts as a tidy-up
-- Status when built: XFAIL-S (batch B6, round 2). A source guard: the count logic (`tidyHidden`) is right; only one exit
+#### U-02 | P2 | unit | GUARD | A re-hide that leaves the allow-list unchanged still counts as a tidy-up
+- Status when built: XFAIL-S (batch B6, round 2); GUARD since F-13. A source guard: the count logic (`tidyHidden`) is right; only one exit
   of `applyHide` does not reach it, which no pure test can see.
 - Given: `Hiding.swift` read as text; the case it guards: always-hidden apps keep a restriction while shown and nothing
   else is left of our icon, so the user reveals, uses an item and re-hides, and the new allow-list equals the one held.
 - When: the test finds the `guard allow != allowed || assertion == nil else` line in `applyHide` (`HARNESS:` if absent).
-- Then: its else branch (that line, or the next 3 lines up to its `return`) calls `tidyHidden()` before returning. Assert
-  in `knownBug("U-02", "forensics S5")`. (`tidyHidden` counts only right after a re-hide of a used reveal, at most once,
+- Then: its else branch (that line, or the next 3 lines up to its `return`) calls `tidyHidden()` before returning.
+  (`tidyHidden` counts only right after a re-hide of a used reveal, at most once,
   so calling it on every unchanged poll is safe.)
-- Today: `applyHide` returns early (`Hiding.swift:197`) and `tidyHidden()` runs only in a new activation's completion
+- Was: `applyHide` returned early (`Hiding.swift:197`) and `tidyHidden()` ran only in a new activation's completion
   (`Hiding.swift:220`): such a user's tidy-ups are never counted, so the feedback and Ko-fi cards never reach their
   tidy-up thresholds.
 - Evidence: forensics S5 (P3), from code.
+
+#### U-03 | P2 | unit | GUARD | A tidy-up is counted at most once per re-hide
+- Status when built: GUARD (F-13). A source guard (the logic lives on `Lister`, outside the qa package), same class as U-02.
+- Given: `SupportPrompt.swift` read as text; the `func tidyHidden` body (`HARNESS:` if absent).
+- When: the test looks for the `guard case .hiding` line, the `tidy = .idle` line and the `count("tidyUps")` line.
+- Then: the `guard case .hiding` line comes first, and `tidy = .idle` is on a line before `count("tidyUps")`.
+- Catches: with F-13 the unchanged exit calls `tidyHidden` on every 5 s poll; a reset moved after the count or dropped
+  would count a tidy-up every 5 s inside the 5 s window and bring the Ko-fi / feedback cards early; a missing
+  `.hiding` guard would count on every poll. Passes on the unfixed code (guards the F-13 call), so mutation-checked.
 
 ### X — Menu, click and window guards
 
@@ -907,7 +916,7 @@ Notes for the fix phase (not harness work):
 | H8b | `ReapplyBurst.event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int)`, `due(_ token:, at:) -> Bool` | H8 | was: release always true, due always true; now (F-4) 3 s bursts, plus `settling(at:)` and `userAction()`; the call site delay is 3 s | D-06: 3 reads |
 
 Round 2 (batch B6). Same rules as above. D-15 to D-18 need no harness (`ReapplyBurst` is already pure). T-09, T-10,
-U-02 and X-12 are source guards on `appSource(…)` (H1).
+U-02, U-03 and X-12 are source guards on `appSource(…)` (H1).
 
 | # | Piece | Replaces | Shape | Today's answer for the XFAIL input |
 |---|---|---|---|---|
@@ -957,3 +966,4 @@ Round 2 amendment (fable check B, reviews): PD-2 decided A (T-03 flips with its 
 Totals (round 2): 76 scenarios. Built: 75 (all but T-04; B6 included). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
 Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-08, T-09, T-10 are GUARD since F-10; N-04 since F-12.
 Round 2 fixes (run I): F-11 adds D-19 (GUARD); D-15, D-16 are GUARD since F-11. Totals: 81 scenarios once F-13 (U-03) and F-14 (X-13) land.
+Round 2 fixes (run I, F-13): U-02 is GUARD since F-13; adds U-03 (GUARD).
