@@ -316,15 +316,29 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** exactly 1 `release`, latch stays clear; the on-bar read answers `apply`.
 - **Catches:** mutation `.parked` (not held) returning `(.release, latched, true)`: it releases and redraws every poll while macOS keeps us parked (K-06 problem); K-10 passes that mutant, this fails it.
 
-#### K-12 | P2 | unit | XFAIL-S | Past the burst cap, our own item parked right after a screen event does not latch hiding off
-- Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 1).
+#### K-12 | P2 | unit | GUARD | Past the burst cap, our own item parked right after a screen event does not latch hiding off
+- Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 1); GUARD since F-15.
 - **Given** a display burst longer than the 15 s cap (PD-5 B), so a list stays held through later screen events.
 - **When** a screen event arrives past the cap and the next read finds our own item parked (a transient re-layout).
 - **Then** hiding releases once and retries on later reads (like K-10), not the "parked while a list is held" latch (K-04).
-- **Today** past the cap the list is held, so `.parked where held` latches until a click or the next separate screen change.
+- **Was** past the cap the list is held, so `.parked where held` latched until a click or the next separate screen change. F-15: the app passes `held: assertion != nil && !burst.recent(at:)` (no screen event in the last 8 s); the test feeds the gate the same way (`!b.recent(at: 17)`).
 - **Evidence** F-11 x F-8 interaction (check-r2-b): 5 field parks right after screen events, 2 stayed released 16 min and
   2 h 25 min before F-8; no field burst over 15 s yet, so P2. The lead decides the input (screen-event time or a release
   at the first past-cap event that finds our item parked) in the fix plan.
+
+#### K-13 | P2 | unit | GUARD | Parked while a list is held, 8 s or more after the last screen event, still latches
+- Status when built: GUARD (F-15; plan name K-NEW1).
+- **Given** `ReapplyBurst` events every 2 s from 0 to 14, then 16 (past the cap, list held); a fresh `ReapplyBurst`.
+- **When** the gate gets own = parked with `held: !b.recent(at: t)` at t = 23.9 and 24.0; and with the fresh burst at t = 0.
+- **Then** 23.9: release, not latched, missing; 24.0: release, latched (K-04); fresh: latched.
+- **Catches:** a `<= 8` boundary, a window that never closes (the K-06 loop on a steady park), `last` starting at 0.
+
+#### K-14 | P3 | unit | GUARD | After a user action a parked own item with a list held latches as in steady state
+- Status when built: GUARD (F-15; plan name K-NEW2). Pins a choice (D-13/D-18 rely on `userAction` setting `last = -inf`), not a bug.
+- **Given** events at 0 and 1.0, then `userAction()`.
+- **When** the gate gets own = parked with `held: !b.recent(at: 1.5)`.
+- **Then** latched.
+- **Catches:** a `recent` keyed on a time `userAction` does not reset.
 
 ### T — Settled read and threading (C2, S1)
 
@@ -926,10 +940,10 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Status when built: GUARD.
 - Given: `Hiding.swift` read as text.
 - When: the test looks at the `func applyHide` body.
-- Then: the `hideStep(` call passes `missing: ownMissing` and `held: assertion != nil`, and a later line stores
+- Then: the `hideStep(` call (comment stripped) passes `missing: ownMissing` and `held: assertion != nil && !burst.recent(at:` (F-15), and a later line stores
   `ownMissing = gate.missing`. `HARNESS:` if `hideStep(` is not found.
 - Catches: the store line deleted (a not-found own item would release and log on every 5 s poll again: about 17 000 lines
-  a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app).
+  a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app), or the `!burst.recent(at:` part dropped (K-12 and K-13 pass on the pure code alone).
 - Evidence: fable check B § F-1 ("the wiring line has no test; a source guard is cheap").
 
 #### X-14 | P3 | unit | XFAIL-S | Show then hide inside one activation round trip never leaves the revealed list active
@@ -1010,7 +1024,7 @@ Notes for the round-2 fix phase (not harness work):
 | PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. **Decided: A (2026-12-13).** | T-03 |
 | PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
 | PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
-| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Events less than 8 s apart form one chain; the 15 s counts from the chain's first event, so a display that flaps every few seconds is capped too; a burst after 8 s or more of quiet is timed as before (D-20). The cap binds on 0 of 287 field bursts and on 2 field chains of 3-8 s gaps (16 s and 24 s; 2 in 5 weeks). Cost: a dock that takes more than 15 s to bring its displays up gets no fresh re-apply for its last change (the next poll still corrects the sides); past the cap a list activated mid-flap is kept through further events, so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. A user action mid-flap (click, shortcut, hover, Settings) starts a new burst: the next event releases and up to 15 s more hold-off follows. | D-15, D-16, D-20 (D-17 guards it; D-21 to D-23 guard the chain rule) |
+| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Events less than 8 s apart form one chain; the 15 s counts from the chain's first event, so a display that flaps every few seconds is capped too; a burst after 8 s or more of quiet is timed as before (D-20). The cap binds on 0 of 287 field bursts and on 2 field chains of 3-8 s gaps (16 s and 24 s; 2 in 5 weeks). Cost: a dock that takes more than 15 s to bring its displays up gets no fresh re-apply for its last change (the next poll still corrects the sides); past the cap a list activated mid-flap is kept through further events (a park of our own item within 8 s of an event releases and retries instead of latching, K-12), so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. A user action mid-flap (click, shortcut, hover, Settings) starts a new burst: the next event releases and up to 15 s more hold-off follows. | D-15, D-16, D-20, K-12 (D-17 guards it; D-21 to D-23 guard the chain rule) |
 
 ## 5. Batches
 

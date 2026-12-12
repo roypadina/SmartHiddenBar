@@ -147,7 +147,7 @@ extension Lister {
     func applyHide(_ all: [Extra], _ me: CGRect?) {
         let always = alwaysHidden
         let own: OwnItem = me == nil ? .notFound : (onBar(me!.minY) ? .onBar : .parked)
-        let gate = hideStep(disabled: disabled, wanted: hidden || !always.isEmpty, latched: broken, missing: ownMissing, held: assertion != nil, ncOpen: ncOpen, own: own)
+        let gate = hideStep(disabled: disabled, wanted: hidden || !always.isEmpty, latched: broken, missing: ownMissing, held: assertion != nil && !burst.recent(at: ProcessInfo.processInfo.systemUptime), ncOpen: ncOpen, own: own)
         ownMissing = gate.missing
         switch gate.step {
         case .skip: return

@@ -185,8 +185,9 @@ final class SourceGuardQATests: QACase {
         let store = b[(i + 1)...].contains { $0.contains("ownMissing = gate.missing") }
         evidence("given-call.txt", call.trimmingCharacters(in: .whitespaces))
         evidence("then-store.txt", "ownMissing = gate.missing after the call: \(store)")
-        XCTAssertTrue(call.contains("missing: ownMissing"), "hideStep must be passed missing: ownMissing")
-        XCTAssertTrue(call.contains("held: assertion != nil"), "hideStep must be passed held: assertion != nil")
+        let code = call.components(separatedBy: "//")[0]  // a trailing comment must not satisfy the checks
+        XCTAssertTrue(code.contains("missing: ownMissing"), "hideStep must be passed missing: ownMissing")
+        XCTAssertTrue(code.contains("held: assertion != nil && !burst.recent(at:"), "hideStep must be passed held: assertion != nil && !burst.recent(at: ...) (K-12)")
         XCTAssertTrue(store, "ownMissing = gate.missing must follow the call")
     }
 }

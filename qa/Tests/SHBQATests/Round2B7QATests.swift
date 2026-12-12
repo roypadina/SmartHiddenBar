@@ -8,14 +8,40 @@ final class Round2B7QATests: QACase {
         var log = ""
         for t: TimeInterval in [0, 2, 4, 6, 8, 10, 12, 14] { _ = b.event(at: t, restricted: true) }  // one 14 s burst
         let ev = b.event(at: 16, restricted: true)  // past the cap, list held
-        let g = hideStep(disabled: false, wanted: true, latched: false, missing: false, held: true, ncOpen: false, own: .parked)
-        log = "event@16 release=\(ev.release)\nhideStep(held: true, own: .parked) -> step=\(g.step) latched=\(g.latched) missing=\(g.missing)"
+        let g = hideStep(disabled: false, wanted: true, latched: false, missing: false, held: !b.recent(at: 17), ncOpen: false, own: .parked)  // list held, read at 17 s
+        log = "event@16 release=\(ev.release)\nhideStep(held: !b.recent(at: 17) = \(!b.recent(at: 17)), own: .parked) -> step=\(g.step) latched=\(g.latched) missing=\(g.missing)"
         evidence("given-events.txt", "screen events at 0,2,...,14 then 16 s, list held (restricted: true); next read: own item parked")
         evidence("then-gate.txt", log)
-        knownBug("K-12", "check-r2-b item 1 (F-11 x F-8)") {
-            XCTAssertFalse(g.latched, "past the cap a parked own item must not latch hiding off (release once, retry like K-10)")
-            XCTAssertTrue(g.missing, "the retry-on-read state must be set")
-        }
+        XCTAssertFalse(g.latched, "past the cap a parked own item must not latch hiding off (release once, retry like K-10)")
+        XCTAssertTrue(g.missing, "the retry-on-read state must be set")
+    }
+
+    private func gate(held: Bool) -> (step: HideStep, latched: Bool, missing: Bool) {
+        hideStep(disabled: false, wanted: true, latched: false, missing: false, held: held, ncOpen: false, own: .parked)
+    }
+
+    /// K-13: the 8 s window closes: parked with a list held 8 s or more after the last event latches (K-04).
+    func test_K13_parkedWithAListHeldEightSecondsAfterTheLastEventStillLatches() {
+        var b = ReapplyBurst()
+        for t: TimeInterval in [0, 2, 4, 6, 8, 10, 12, 14, 16] { _ = b.event(at: t, restricted: true) }
+        let early = gate(held: !b.recent(at: 23.9)), late = gate(held: !b.recent(at: 24.0)), fresh = gate(held: !ReapplyBurst().recent(at: 0))
+        evidence("given-events.txt", "events 0, 2, ..., 14, 16 (list held); own item parked, list held; read at 23.9 s, at 24.0 s; a fresh ReapplyBurst at t = 0")
+        evidence("then-gate.txt", "23.9: \(early)\n24.0: \(late)\nfresh: \(fresh)")
+        XCTAssertEqual(early.step, .release); XCTAssertFalse(early.latched); XCTAssertTrue(early.missing)
+        XCTAssertEqual(late.step, .release); XCTAssertTrue(late.latched, "8 s after the last event is steady state: latch")
+        XCTAssertTrue(fresh.latched, "no screen event ever (a fresh burst) behaves as before: latch (K-04)")
+    }
+
+    /// K-14: after a user action the burst forgets its last event, so a parked own item with a list held latches as in steady state.
+    func test_K14_afterAUserActionAParkedOwnItemWithAListHeldLatches() {
+        var b = ReapplyBurst()
+        _ = b.event(at: 0, restricted: false)
+        _ = b.event(at: 1.0, restricted: false)
+        b.userAction()
+        let g = gate(held: !b.recent(at: 1.5))
+        evidence("given-events.txt", "events 0, 1.0; userAction(); own item parked, list held, read at 1.5 s")
+        evidence("then-gate.txt", "recent(at: 1.5) = \(b.recent(at: 1.5)); step=\(g.step) latched=\(g.latched)")
+        XCTAssertTrue(g.latched, "userAction resets last: the window is closed, today's latch holds")
     }
 
     /// D-20: a chain of events 4 s apart (each a new burst) is capped after 15 s too.

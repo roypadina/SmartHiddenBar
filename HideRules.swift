@@ -29,13 +29,13 @@ enum HideStep { case skip, release, apply }
 enum OwnItem { case onBar, parked, notFound }
 
 /// The gate in front of an allow-list apply. `latched` = "do not retry" (`Lister.broken`: activation failed, or our item
-/// parked while a list was held); `held` = an allow-list is active (`Lister.assertion != nil`); `missing` = our item was not found (or parked with none held) and hiding is already released for it (`Lister.ownMissing`).
+/// parked while a list was held); `held` = an allow-list is active and no screen event came in the last 8 s (`Lister.assertion != nil && !burst.recent`); `missing` = our item was not found (or parked with none held) and hiding is already released for it (`Lister.ownMissing`).
 func hideStep(disabled: Bool, wanted: Bool, latched: Bool, missing: Bool, held: Bool, ncOpen: Bool, own: OwnItem)
     -> (step: HideStep, latched: Bool, missing: Bool) {
     guard !disabled, wanted, !latched, !ncOpen else { return (.skip, latched, missing) }
     switch own {
     case .onBar: return (.apply, latched, false)
-    // Parked while a list is held = our allow-list (or macOS) hides us: release and wait for the user (PD-1 A), or a retry would loop.
+    // Parked while a list is held in steady state = our allow-list (or macOS) hides us: release and wait for the user (PD-1 A), or a retry would loop.
     case .parked where held: return (.release, true, false)
     // Not found (lock screen, display sleep), or parked with no list held (nothing of ours parks us; a transient re-layout):
     // release once, retry on every read until it is back (I5).
@@ -73,6 +73,8 @@ struct ReapplyBurst {
     mutating func due(_ token: Int, at: TimeInterval) -> Bool { token == count }
     /// Inside a burst's window and within 15 s of its chain's first event: no activation until its trailing read.
     func settling(at t: TimeInterval) -> Bool { t - last < 3 && t - start < 15 }
+    /// A screen event less than 8 s ago: our own item parked now is that event's re-layout, not our list (K-12).
+    func recent(at t: TimeInterval) -> Bool { t - last < 8 }
     /// A user action ends the hold-off at once; the next event starts a new chain and releases (D-07).
     mutating func userAction() { last = -.infinity }
 }
