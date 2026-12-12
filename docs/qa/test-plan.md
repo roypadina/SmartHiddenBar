@@ -31,6 +31,7 @@ Timing words used below:
 | re-read | up to 3 reads, 0.3 s apart, then the list is kept | `Hiding.swift:102-110` |
 | re-apply settle | 1 s between a screen change / wake and the next read | `Hiding.swift:48` |
 | still | our item's midX differs by ≤ 1 pt between two reads | `AX.swift:147-151` |
+| burst cap | the hold-off of one burst ends at most 15 s after its first event (PD-5) | `ReapplyBurst` in `HideRules.swift` |
 
 Coordinates: AX x/y have their origin at the top-left of the primary display (y grows downward). Screen frames are
 AppKit frames (origin bottom-left of the primary display). A display's menu bar sits at AX
@@ -59,6 +60,9 @@ AppKit frames (origin bottom-left of the primary display). A display's menu bar 
 | `last`, `lastMe` (inventory + our frame of the same read) | `Lister` | `readAndHide` | `hideNow`, menus, icon bar | next read |
 | Screen layout | `NSScreen.screens` | macOS | `onBar`, `fromRight`, `extras` (`AX.swift:53,70,78`) | — |
 | Log | `~/Library/Logs/SmartHiddenBar.log` (hard-coded, `main.swift:8`) | `log()` | people | — |
+| Burst start (round 2, PD-5) | `ReapplyBurst`, in memory | `event` at a burst's first event | `settling`, `event` (cap) | next burst's first event, `userAction` |
+| Bundles that showed an item (round 2, N-04) | `Lister`, in memory | `readAndHide` (ids of on-bar items) | `unseenNow` | never (process lifetime) |
+| `tidy` (Ko-fi tidy-up steps) | `Lister`, in memory | `tidyToggled`, `tidyUsed`, `tidyRehiding` | `tidyHidden` | `tidyHidden` |
 
 **Not redirectable into a sandbox:** `UserDefaults.standard`, `NSScreen.screens`, the log path, the AX tree,
 LaunchServices and the private allow-list API. No test may reach any of them. The plan therefore tests **decisions as
@@ -91,6 +95,9 @@ step a no-op.
 - I6. Our own status item is read only on the main thread. *(Broken today: C2.)*
 - I7. A read is used only if our item was still during settle + walk.
 - I8. No test and no usage report carries another app's name, bundle id or path (test ids are `com.example.*`).
+- I9. (round 2) No Accessibility query that can land on our own status item, and no `NSScreen` read, runs off the main
+  thread: a hit test is never sent to a point over our own icon, an element whose pid is ours is never queried off main,
+  and the screen list is captured on main before a read leaves it. *(Suspected open: T-08, T-09, T-10.)*
 
 ## 2. Scenario catalogue
 
@@ -372,10 +379,60 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **When** for 10 minutes: plug / unplug a display, change resolution, sleep / wake the display, lock / unlock —
   at least 50 changes, several within 1 s of each other.
 - **Then** no new crash report for the app; the log shows `hide: active` after the last change; at most one
-  `re-applying` line per burst once D-03 is fixed.
+  `re-applying` line per burst once D-03 is fixed (plus one per click or shortcut inside the burst: a user action
+  starts a new burst, D-13).
 - **Also check** the log has no `own item not found, released` line while the screen is unlocked and in use, and that
   `hide: active` / own-item-not-found pairs (activation, then not found, then activation again) occur at most once per 5 s.
 - **Evidence** C2 (crash inside a 4-event burst) and C4.
+
+Round 2 (T-08 to T-10): the rest of the C2 class. The crash proved that an Accessibility query for our own pid is answered
+in-process by AppKit on the calling thread. Three bar hit tests still run off main next to our own icon
+(`clockClicked` `main.swift:253-259`, `whenOverEmptyBar` `main.swift:291-303`, `revealedBarClick`
+`SupportPrompt.swift:49-61`), and `extras()` reads `NSScreen.screens` on the read queue (`AX.swift:53`) while main may be
+rebuilding the screen list. What a test can pin: the geometry of "this point is over our own icon" (pure) and the wiring
+at the three call sites and the two `extras()` callers (source guards). What it cannot pin: whether macOS answers a
+system-wide hit test over our own icon in-process (fable check B: unverified). The contract avoids that question by never
+asking it: no hit test at a point over our own icon, and no attribute read of an element whose pid is ours off main.
+
+#### T-08 | P1 | unit | DEFERRED | A bar hit-test point over our own icon is never sent to Accessibility
+- Status when built: XFAIL-S. Needs harness H12.
+- Given: our status window's AppKit frame `(1100, 958, 22, 24)` (main reads it before the hit test leaves main).
+- When: `clearOfOwnIcon` (H12) is asked for (a) `(1111, 970)` (centre of our icon), (b) `(1100, 970)` (its left edge),
+  (c) `(1105, 970)` (the +20 pt `whenOverEmptyBar` probe of a pointer on bare bar at 1085), (d) `(1150, 970)` (28 pt
+  right of our icon's right edge), (e) `(1111, 970)` with no status window (nil).
+- Then: (a), (b), (c) false; (d), (e) true. (a)–(c) sit in `knownBug("T-08", "fable check B F-2 residual")`; (d), (e)
+  outside it (a fix must not drop probes that are clear of us).
+- Today: no such check; every probe is hit-tested off main, and the comment at `main.swift:293` ("over our own icon it is
+  answered by our main thread") states the belief the C2 crash proved wrong. H12's stub answers true for every point.
+- Evidence: C2 crash stack (own-pid `AXUIElementCopyAttributeValue` → `NSAccessibilityMockStatusBarItem` on a background
+  queue); `whenOverEmptyBar` probes ±20 pt around the pointer, so a click on bare bar next to our icon probes our icon,
+  then reads `kAXRoleAttribute` of the hit element off main (`main.swift:299-300`). Invariant I9.
+
+#### T-09 | P1 | unit | DEFERRED | Every bar hit test skips points over our own icon and never queries our own element off main
+- Status when built: XFAIL-S.
+- Given: `main.swift` and `SupportPrompt.swift` read as text (they are not in the qa package).
+- When: the test finds every function that calls `AXUIElementCopyElementAtPosition(` (`clockClicked`, `whenOverEmptyBar`,
+  `revealedBarClick`; `HARNESS:` if it finds fewer than 3).
+- Then: each reads `status.button?.window?.frame` on a line before its `DispatchQueue.global`, and calls `clearOfOwnIcon(`
+  on a line before its `AXUIElementCopyElementAtPosition(`; `clockClicked` and `whenOverEmptyBar` (they read attributes
+  of the hit element) also compare `pid(` with `getpid()` before their first `text(`. The whole assert block sits in
+  `knownBug("T-09", "fable check B F-2 residual")`.
+- Today: none of the three markers is present.
+- Evidence: fable check B § F-2; reviews (F-2 should 1, 2c14883 should). A `revealedBarClick` hit reads only the pid
+  (`AXUIElementGetPid`, from the element ref), so it needs no pid check.
+
+#### T-10 | P1 | unit | DEFERRED | The screen list a bar read uses is captured on the main thread
+- Status when built: XFAIL-S.
+- Given: `AX.swift`, `Hiding.swift` and `Icons.swift` read as text.
+- When: the test looks at the `func extras(` body, the `func readAndHide` body and the `func captureIcons` body.
+- Then: `extras` takes `screens:` as a parameter and its body has no `BarScreen.current` and no `NSScreen`; in
+  `readAndHide`, `BarScreen.current` appears on a line before `DispatchQueue.global`; in `captureIcons`, it appears on a
+  line before `SCShareableContent`. `HARNESS:` if a function is not found. Asserts in `knownBug("T-10", "review F-5 should 3")`.
+- Today: `extras()` reads `BarScreen.current` (`NSScreen.screens`, `auxiliaryTopRightArea`) at `AX.swift:53`, called on the
+  read queue (`Hiding.swift:115`) and in the ScreenCaptureKit callback (`Icons.swift:44`).
+- Evidence: the C2 crash happened while main was in `_NSCGSDisplayConfigurationUpdate` (the screen list being rebuilt);
+  F-5 added `.frame` reads on the same objects off main (review of 22f144d, should 3). Suspected from code, not proven
+  for `NSScreen`. Invariant I9.
 
 ### V — Which items count as visible (S2)
 
@@ -547,6 +604,44 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** not settling; the event releases; settling again.
 - **Catches:** `userAction()` that does nothing; mutation run, fails. `userAction` did not exist before F-4.
 
+#### D-15 | P2 | unit | DEFERRED | A display that keeps flapping holds hiding off for at most 15 s
+- Status when built: DECISION (PD-5; differs from today → the asserts marked below sit in `knownBug("D-15", "PD-5")`).
+- Given: a fresh `ReapplyBurst`; events every 2 s at t = 0, 2, 4, …, 14, none with a restriction held.
+- When: `settling(at: 14.5)` is asked; then an event at t = 16; then `settling(at: 16.5)`.
+- Then: 14.5 → settling (inside the cap); 16.5 → not settling (16.5 s after the burst's first event, past the 15 s cap),
+  although the last event was 0.5 s ago. Only the 16.5 assert sits in `knownBug`.
+- Today: `settling` looks only at the last event, so a display sending events less than 3 s apart holds every activation
+  off for as long as it flaps.
+- Evidence: fable check B § F-4 ("no cap"); field maximum burst 8 s, so the cap never triggers on field data. PD-5.
+
+#### D-16 | P2 | unit | DEFERRED | Past the burst cap, a screen-change event no longer releases a held list
+- Status when built: DECISION (PD-5; the past-cap assert sits in `knownBug("D-16", "PD-5")`).
+- Given: a fresh `ReapplyBurst`; events at t = 0 and 2 (no restriction), t = 4 with a restriction held, then 6, 8, …, 16
+  (no restriction).
+- When: an event at t = 18 arrives with a restriction held (the poll activated a list after the cap).
+- Then: the t = 4 event answers release = yes (D-07 holds inside the cap, outside `knownBug`); the t = 18 event answers
+  release = no.
+- Today: every event that finds a list held releases it (D-07), so after any cap the poll would activate and the next
+  event would release again: the bar flashes every few seconds while the display flaps.
+- Evidence: PD-5 B. Cost named there: past the cap a list stays held through further events of the same burst.
+
+#### D-17 | P2 | unit | DEFERRED | A new burst starts its own 15 s cap
+- Status when built: GUARD.
+- Given: a fresh `ReapplyBurst`; events every 2 s from t = 0 to 20, then quiet.
+- When: an event at t = 30 (10 s gap), then `settling(at: 31)`.
+- Then: the t = 30 event answers release = yes, and 31 → settling (the new burst's hold-off runs).
+- Catches: a burst start that is set once and never reset (31 − 0 ≥ 15 would read "not settling"). Passes on today's
+  code (no cap), so it only guards the PD-5 change.
+
+#### D-18 | P2 | unit | DEFERRED | After a user action, the next screen-change event starts a new burst and releases
+- Status when built: GUARD.
+- Given: a fresh `ReapplyBurst`; events at t = 0 and 1.0, no restriction held.
+- When: `userAction()`; then an event at t = 1.5 with no restriction held.
+- Then: release = yes.
+- Catches: a `userAction` that only bypasses `settling` (a flag) without resetting the burst: 1.5 − 1.0 < 3 and nothing
+  held would answer no. D-13 does not catch it (its event has a restriction held, which releases anyway).
+- Evidence: review of 3d0d195, should 2.
+
 ### N — New, relaunched and re-created items (S3, S4)
 
 #### N-01 | P1 | unit | GUARD | The first inventory only records the apps; later a never-seen app is reported as new once
@@ -578,12 +673,19 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   allow every hidden app for one poll after each unlock. Guards any fix for N-02.
 
 #### N-04 | P2 | unit | DEFERRED | An Apple menu extra that relaunches while hiding is allowed again
-- Status when built: XFAIL-S. Not scheduled (forensics P3; documented limitation at `AX.swift:94`).
-- **Given** running `com.apple.example.menu` from `/System/Applications/…`, pid not seen.
-- **When** `unseenBundles` runs.
-- **Then** its id is in the result.
-- **Today** only `/Applications/` or nil paths are candidates (`AX.swift:106`), and `knownApps` skips `com.apple.*`
-  (`Hiding.swift:66`). No loss seen in the field log.
+- Status when built: XFAIL-S (batch B6, round 2). Needs harness H15.
+- Given: running `com.apple.example.menu` from `/System/Applications/Example.app` with pid 21 (relaunched: pid 21 not
+  seen), and `com.apple.example.agent` from `/System/Library/CoreServices/Agent.app` with pid 22 (never had an item);
+  bundles that showed an item earlier this launch (`hadItem`) = {`com.apple.example.menu`}.
+- When: `unseenBundles(running, seen: [], hadItem:)` (H15) runs.
+- Then: `com.apple.example.menu` is in the result (in `knownBug("N-04", "forensics S4")`); `com.apple.example.agent` is
+  not (outside `knownBug`: an Apple process that never showed an item must not join the list, or the list would change
+  with every Apple background app that starts or quits).
+- Today: only `/Applications/` or nil paths are candidates (`AX.swift:133-137`), and `knownApps` skips `com.apple.*`
+  (`freshApps`), so a relaunched Apple menu extra that was denied or always-hidden is never placed again, not even while
+  shown, until our restart (documented at `AX.swift:122`). No loss seen in the field log.
+- Evidence: forensics S4 (P3), from code. Whether MenuBarAgent shows an Apple bundle outside `/Applications` by bundle id
+  is unverified; if it cannot, the fix adds one id to the list and changes nothing on screen (never a regression).
 
 ### HK — Shortcuts
 
@@ -619,12 +721,18 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   own repo; this set is the copy to update together with it.
 
 #### U-02 | P2 | unit | DEFERRED | A re-hide that leaves the allow-list unchanged still counts as a tidy-up
-- Status when built: XFAIL-S. Not scheduled (forensics P3; needs the `Tidy` steps pulled out of `Lister`).
-- **Given** always-hidden apps keep a restriction while shown; the user reveals, uses an item and re-hides; the new
-  allow-list equals the one already held.
-- **Then** one tidy-up is counted.
-- **Today** `applyHide` returns early (`Hiding.swift:186`) and `tidyHidden()` runs only in a new activation's
-  completion (`Hiding.swift:209`).
+- Status when built: XFAIL-S (batch B6, round 2). A source guard: the count logic (`tidyHidden`) is right; only one exit
+  of `applyHide` does not reach it, which no pure test can see.
+- Given: `Hiding.swift` read as text; the case it guards: always-hidden apps keep a restriction while shown and nothing
+  else is left of our icon, so the user reveals, uses an item and re-hides, and the new allow-list equals the one held.
+- When: the test finds the `guard allow != allowed || assertion == nil else` line in `applyHide` (`HARNESS:` if absent).
+- Then: its else branch (that line, or the next 3 lines up to its `return`) calls `tidyHidden()` before returning. Assert
+  in `knownBug("U-02", "forensics S5")`. (`tidyHidden` counts only right after a re-hide of a used reveal, at most once,
+  so calling it on every unchanged poll is safe.)
+- Today: `applyHide` returns early (`Hiding.swift:197`) and `tidyHidden()` runs only in a new activation's completion
+  (`Hiding.swift:220`): such a user's tidy-ups are never counted, so the feedback and Ko-fi cards never reach their
+  tidy-up thresholds.
+- Evidence: forensics S5 (P3), from code.
 
 ### X — Menu, click and window guards
 
@@ -659,10 +767,16 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** fixed in 1.7.2 (`Settings.swift:225-241`).
 
 #### X-05 | P2 | unit | DEFERRED | A copy that LaunchServices does not resolve to refuses to run; a stale duplicate is unregistered first
-- Status when built: GUARD. Not scheduled (needs `lsregister` and the alert behind a seam; `main.swift:143-171`).
-- **Given** running path P, LaunchServices answer L.
-- **Then** L = P → run; L ≠ P and P inside `/Applications/` → unregister the other copies, look again; still ≠ → alert + exit.
-- **Evidence** fixed in 1.1.3.
+- Status when built: GUARD (batch B6, round 2). Needs harness H14 (the decision out of `checkLocation`; `lsregister`,
+  the alert and `exit` stay in `main.swift`).
+- Given: paths already symlink-resolved: we run from P = `/Applications/Example.app`; registered copies = [P,
+  `/Volumes/Build/Example.app`, `/Applications/Old/Example.app`].
+- When: `staleCopies(me:resolved:copies:)` (H14) is asked for (a) LaunchServices answer = P; (b) answer =
+  `/Volumes/Build/Example.app`; (c) answer = nil; (d) we run from `/Volumes/Build/Example.app` and the answer is P.
+- Then: (a) [] (run); (b) and (c) the two other copies, never P; (d) [] (a copy outside `/Applications` never unregisters
+  the real install; `checkLocation` then shows the alert and exits because the answer is not us).
+- Catches: P included in its own list (we would unregister ourselves), or (d) unregistering from a build-folder copy.
+- Evidence: fixed in 1.1.3 (`main.swift:146-173`), no check until now.
 
 #### X-06 | P2 | unit | GUARD | The icon bar lists exactly what is off the bar right now
 - Status when built: GUARD.
@@ -699,6 +813,27 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **When** the test looks at the `readAndHide` body.
 - **Then** no `readGate.ask`; the "kept moving" guard (within its next 3 lines) calls `readDone()`; a `readDone()` follows the `inventoryChanged` post (end of the main block); no other early `return`. `HARNESS:` if a marker is missing.
 - **Catches:** a `readDone()` deleted from an exit (the gate leaks, no read ever runs again, F-1 / F-4 recovery stops), or an `ask` added inside (refused retry, gate never released); mutation run, fails.
+
+#### X-11 | P2 | unit | DEFERRED | The Ko-fi card anchors on our icon on whichever display shows it
+- Status when built: XFAIL-S. Needs harness H13.
+- Given: our item's AX frame `me` (22 × 24) from the last read.
+- When: `cardAnchored(me:screens:)` (H13) is asked for (a) `leftExt`, me at `(−200, 0)` (the left display's bar);
+  (b) `notchSecondary`, me at `(3000, 458)` (behind the secondary display's notch, start 3420); (c) `single`, me at
+  `(1100, 0)`; (d) `single`, me parked at `(0, 982)`; (e) me nil.
+- Then: (a) true, (b) false (both in `knownBug("X-11", "fable check B F-5")`); (c) true; (d), (e) false.
+- Today: `iconWindow` (`SupportPrompt.swift:170-173`) compares x with the first screen's notch only: (a) −200 < 0 gives
+  no anchor (the card just fades), (b) gives an anchor at a spot macOS does not show.
+- Evidence: fable check B § F-5 (left open); review of F-5, should 1 (reuse the per-display `barVisibility`).
+
+#### X-12 | P2 | unit | DEFERRED | The hide gate's "missing" and "list held" inputs are wired to the app's state
+- Status when built: GUARD.
+- Given: `Hiding.swift` read as text.
+- When: the test looks at the `func applyHide` body.
+- Then: the `hideStep(` call passes `missing: ownMissing` and `held: assertion != nil`, and a later line stores
+  `ownMissing = gate.missing`. `HARNESS:` if `hideStep(` is not found.
+- Catches: the store line deleted (a not-found own item would release and log on every 5 s poll again: about 17 000 lines
+  a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app).
+- Evidence: fable check B § F-1 ("the wiring line has no test; a source guard is cheap").
 
 ## 3. Harness
 
@@ -740,19 +875,41 @@ Notes for the fix phase (not harness work):
 | H11 | `struct ReadGate { mutating func ask() -> Bool; mutating func finished() -> Bool }` (`ask` = start a read now?; `finished` = start one follow-up now?) | `readAndHide` entry and its completion (`Hiding.swift`) | today: `ask` always true, `finished` always false | T-05: 4 reads start |
 | H8b | `ReapplyBurst.event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int)`, `due(_ token:, at:) -> Bool` | H8 | was: release always true, due always true; now (F-4) 3 s bursts, plus `settling(at:)` and `userAction()`; the call site delay is 3 s | D-06: 3 reads |
 
+Round 2 (batch B6). Same rules as above. D-15 to D-18 need no harness (`ReapplyBurst` is already pure). T-09, T-10,
+U-02 and X-12 are source guards on `appSource(…)` (H1).
+
+| # | Piece | Replaces | Shape | Today's answer for the XFAIL input |
+|---|---|---|---|---|
+| H12 | `clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool` in `HideRules.swift` (AppKit coordinates; `own` = our status window's frame, read on main) | nothing yet: a new decision, so the harness adds only the stub; no call site changes (T-09 stays red until the fix wires it) | stub: `true` for every point | T-08 (a)–(c): true |
+| H13 | `cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool` in `HideRules.swift` | the condition in `iconWindow` (`SupportPrompt.swift:171-172`), which calls it with `lastMe` and `BarScreen.current` | today: `me` on a bar by `onBar(me.minY, screens:)` and `me.minX ≥ screens.first?.notchMinX ?? 0` | X-11 (a): false; (b): true |
+| H14 | `staleCopies(me: String, resolved: String?, copies: [String]) -> [String]` in `HideRules.swift` (paths already resolved) | the `if ls != me, me.hasPrefix("/Applications/")` test and the `where` filter in `checkLocation` (`main.swift:153-154`), which loops over its result | `resolved != me && me` in `/Applications/` → `copies` minus `me`; else [] | — (GUARD) |
+| H15 | `unseenBundles(_:seen:hadItem: Set<String> = [])` in `AX.swift` | its signature; the caller (`unseenNow`) passes nothing yet | `hadItem` unused | N-04: `com.apple.example.menu` not in the result |
+
+Notes for the round-2 fix phase (not harness work):
+- PD-2 decided A: `sameSpot` takes `< 1` pt as still (`AX.swift:181`); T-03 drops its `knownBug`. `tests/main.swift` moves
+  are all ≥ 180 pt, so the self-check is unaffected.
+- T-08 / T-09: read `status.button?.window?.frame` on main before each hit test leaves main; skip a probe that is not
+  `clearOfOwnIcon` (for `whenOverEmptyBar` that probe counts as "not bare", which is today's answer over our icon: its
+  role is not `AXMenuBar`); after a hit, an element whose `pid(…) == getpid()` gets no attribute read. Drop the false
+  comment at `main.swift:293`. Outcomes stay the same: over our own icon none of the three acts today either.
+- T-10: `extras(screens:)`; `readAndHide` and `captureIcons` capture `BarScreen.current` on main and pass it in.
+- N-04: `Lister` keeps the bundle ids of on-bar items of every read (never cleared) and passes them as `hadItem`;
+  `unseenBundles` also takes a candidate whose id is in `hadItem`, whatever its path.
+
 ## 4. Product decisions
 
 | PD | Question | Options | Recommended default (tests assert this) | Scenarios |
 |----|----------|---------|------------------------------------------|-----------|
 | PD-1 | Our own item is listed but parked off the bar. Retry hiding by itself? | A: no, release and wait for a click / screen change (today). B: retry on the next poll, like "not found". | A, while a list is held. Parked then means our allow-list (or macOS) is hiding us; B would release and re-hide every 5 s. With no list held nothing of ours can park us: that is a transient and retries like "not found" (if macOS itself keeps us parked, hiding stays released quietly until we are back on the bar; no warning icon) (K-01, K-10; F-8). | K-04 |
-| PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. | T-03 |
+| PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. **Decided: A (2026-12-13).** | T-03 |
 | PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
 | PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
+| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Field maximum burst is 8 s, so the cap never triggers on field data. Cost: past the cap a list activated mid-flap is kept through further events, so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. | D-15, D-16 (D-17 guards it) |
 
 ## 5. Batches
 
 Each batch = one implementer run and one local commit; `Scripts/qa.sh fast` is green after each. The implementer of
-B2–B4 changes each built ID's header from `DEFERRED` to its "Status when built".
+B2–B6 changes each built ID's header from `DEFERRED` to its "Status when built".
 
 | Batch | Scenarios | Harness | Files |
 |---|---|---|---|
@@ -760,7 +917,10 @@ B2–B4 changes each built ID's header from `DEFERRED` to its "Status when built
 | B2 (12) | G-03, L-01, L-02, L-03, K-01, K-02, K-03, K-04, K-05, T-01, T-02, T-03 | H3, H4, H5 | new `HideRules.swift` + its link in `qa/Sources/SHBCore`; `Hiding.swift`, `main.swift` (call sites); `BarGeometryQATests.swift`, `AllowListQATests.swift`, `HideGateQATests.swift`, `SettledReadQATests.swift` |
 | B3 (10) | G-04, V-01, V-02, V-03, V-04, D-01, D-02, D-03, D-04, D-05 | H6, H7, H8 | `AX.swift`, `HideRules.swift`, `Hiding.swift`; `BarGeometryQATests.swift`, `VisibilityQATests.swift`, `DisplayChangeQATests.swift` |
 | B4 (9) | N-01, N-02, N-03, HK-01, HK-02, U-01, X-03, X-04, X-06 | H9, H10 | `HideRules.swift`, `Shortcuts.swift`, `Hiding.swift`, `main.swift`, `Settings.swift`; `NewAppsQATests.swift`, `ShortcutQATests.swift`, `SourceGuardQATests.swift`, `ClickQATests.swift` |
-| Not scheduled (4) | T-04 (manual), N-04, U-02, X-05 | — | — |
+| B6 (12, round 2) | T-08, T-09, T-10, D-15, D-16, D-17, D-18, N-04, U-02, X-05, X-11, X-12 | H12, H13, H14, H15 | `HideRules.swift`, `AX.swift`, `SupportPrompt.swift` (`iconWindow` calls `cardAnchored`), `main.swift` (`checkLocation` calls `staleCopies`); `SettledReadQATests.swift` (T-08), `SourceGuardQATests.swift` (T-09, T-10, U-02, X-12), `DisplayChangeQATests.swift` (D-15 to D-18), `NewAppsQATests.swift` (N-04), `ClickQATests.swift` (X-05, X-11) |
+| Not scheduled (1) | T-04 (manual) | — | — |
 
 Round 1 amendment (fable check A): + D-06, D-07, G-05, G-06, K-06, T-05 (batch B5); PD-3 → B, PD-4 → A; D-04 GUARD → DECISION.
 Totals: 45 scenarios. Scheduled: 41 (GUARD 24, XFAIL-C 5, XFAIL-S 7, DECISION 5). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).
+Round 2 amendment (fable check B, reviews): PD-2 decided A (T-03 flips with its fix); PD-5 added (B); + T-08, T-09, T-10, D-15, D-16, D-17, D-18, X-11, X-12; N-04, U-02, X-05 built (all batch B6); T-04 check text allows one extra re-apply line per user action.
+Totals (round 2): 76 scenarios. Built: 63 (GUARD 58, DECISION 5: K-04, T-03, D-04, D-05, N-02; T-03 is the one open XFAIL). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
