@@ -40,6 +40,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { UserDefaults.standard.bool(forKey: "disabled") }
         set { UserDefaults.standard.set(newValue, forKey: "disabled") }
     }
+    var ownMissing = false  // our item was missing on the last read and hiding is released for it (hideStep)
     var broken = false  // hiding failed this launch: stay shown, don't retry until the user clicks
     var iconTrusted = AXIsProcessTrusted()  // the Accessibility state updateIcon last drew (refreshHide redraws on a change)
     var alerted = false  // missing-API alert shown this launch

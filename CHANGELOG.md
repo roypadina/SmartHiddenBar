@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - SmartHiddenBar no longer crashes now and then when displays are plugged in, rearranged or wake from sleep.
+- Hiding now comes back on its own after the lock screen or display sleep; it used to stay off, with a warning icon, until you clicked the SmartHiddenBar icon.
 
 ### Changed
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.

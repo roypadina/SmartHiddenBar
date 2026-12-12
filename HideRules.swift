@@ -29,12 +29,18 @@ enum HideStep { case skip, release, apply }
 /// Where our own item is in the last read.
 enum OwnItem { case onBar, parked, notFound }
 
-/// The gate in front of an allow-list apply. `latched` = "do not retry" (`Lister.broken`); returns the new latch.
-func hideStep(disabled: Bool, wanted: Bool, latched: Bool, ncOpen: Bool, own: OwnItem) -> (step: HideStep, latched: Bool) {
-    guard !disabled, wanted, !latched, !ncOpen else { return (.skip, latched) }
-    // Our own item parked (or gone) = the allow-list is hiding us too: release rather than leave nothing to click.
-    guard own == .onBar else { return (.release, true) }
-    return (.apply, latched)
+/// The gate in front of an allow-list apply. `latched` = "do not retry" (`Lister.broken`: activation failed, or our item
+/// parked); `missing` = our item was not found and hiding is already released for it (`Lister.ownMissing`).
+func hideStep(disabled: Bool, wanted: Bool, latched: Bool, missing: Bool, ncOpen: Bool, own: OwnItem)
+    -> (step: HideStep, latched: Bool, missing: Bool) {
+    guard !disabled, wanted, !latched, !ncOpen else { return (.skip, latched, missing) }
+    switch own {
+    case .onBar: return (.apply, latched, false)
+    // Parked = our allow-list (or macOS) hides us: release and wait for the user (PD-1 A), or a retry would loop.
+    case .parked: return (.release, true, false)
+    // Not found (lock screen, display sleep): release once, retry on every read until it is back (I5).
+    case .notFound: return (missing ? .skip : .release, latched, true)
+    }
 }
 
 /// A click on the status item: after a failure it retries instead of flipping.

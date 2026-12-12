@@ -218,15 +218,14 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 All K scenarios drive `hideStep` (H5): one call per read, the returned latch fed into the next call. `own` is "on the
 bar", "parked" (listed, off the bar) or "not found".
 
-#### K-01 | P0 | unit | XFAIL-C | Hiding comes back by itself on the first read that finds our item on the bar again
-- Status when built: XFAIL-C.
+#### K-01 | P0 | unit | GUARD | Hiding comes back by itself on the first read that finds our item on the bar again
+- Status when built: XFAIL-C (fixed in F-1).
 - **Given** wanted, not disabled, not latched, Notification Center closed.
 - **When** read 1 does not find our item (lock screen, display sleep), read 2 (next poll, 5 s later) finds it on the
   bar. Second sequence: a wake clears the latch, read 1 does not find our item (wake lands on the lock screen), reads
   2 and 3 the same, read 4 finds it.
 - **Then** the last read of each sequence answers `apply`. No click, screen change or wake is needed in between.
-- **Today** read 1 answers `release` and sets the latch; every later read answers `skip` until a click, Disable/Enable
-  or the next screen change / wake (`Hiding.swift:136-143`, `main.swift:43`).
+- **Was** read 1 answered `release` and set the latch, every later read `skip`. F-1: a separate `missing` bit (release once, retry on every read) keeps the latch for failed activation / parked only.
 - **Evidence** C1: 85 "own item not found" episodes in 35 days of field log; in 56 of them other apps' items were
   readable again before hiding came back. Invariant I5.
 
@@ -267,6 +266,27 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** exactly 1 of them answers `release` (log line + icon redraw happen once per transition).
 - **Evidence** fable check A: a K-01 fix without this logs and redraws every 5 s while the screen is locked
   (~17 000 lines a day). Today the latch makes it 1.
+
+#### K-07 | P1 | unit | GUARD | Our item missing while latched by a failed activation stays latched and quiet
+- Status when built: GUARD (F-1).
+- **Given** latched by a failed activation, wanted.
+- **When** a read does not find our item.
+- **Then** `skip`, latch still set (K-03's latch is not cleared by a not-found).
+- **Catches:** the `.notFound` case placed before the latch guard (it would answer `release`). Passes on the unfixed code, so it only guards the new gate.
+
+#### K-08 | P1 | unit | GUARD | Parked after a not-found read still latches
+- Status when built: GUARD (F-1).
+- **Given** read 1 did not find our item (`release`, missing set).
+- **When** read 2 lists it parked.
+- **Then** `release`, latch set, missing cleared (PD-1 A holds).
+- **Catches:** `.parked` returning `skip` while `missing` (the user would get no release and no latch); also fails on a gate that never clears `missing` on parked.
+
+#### K-09 | P2 | unit | GUARD | A missing own item while hiding is not wanted changes nothing
+- Status when built: GUARD (F-1).
+- **Given** missing set, hiding not wanted, our item on the bar.
+- **When** a read runs; then hiding is wanted and a read runs again.
+- **Then** first `skip`, missing still set; second `apply`, missing cleared.
+- **Catches:** `missing` cleared on the `.skip` guard path (state lost while hiding is off). Passes on the unfixed code, so it only guards the new gate.
 
 ### T — Settled read and threading (C2, S1)
 
@@ -587,7 +607,7 @@ Rules for every extraction below (H2–H10):
 | H2 | `struct BarScreen { frame: CGRect; notchMinX: CGFloat? }`, `BarScreen.current` (from `NSScreen.screens`, primary first); `onBar(_ y:, screens:)`, `fromRight(_ x:, _ y:, screens:)` in `AX.swift` | `AX.swift:69-72, 77-81`; the existing two functions forward with `BarScreen.current` | same maths, screens as a value | — (GUARD only) |
 | H3 | `barSides(_ items: [(id: String, frame: CGRect)], me: CGRect, screens:) -> (right, left, parked: Set<String>)` | `Hiding.swift:144-150` | parked if `!onBar(y)`, else right if the item's centre is nearer its display's right edge than our midX, else left | G-04: `com.example.stale` is in `left` |
 | H4 | `allowList(own: String, visible: Set<String>, always: Set<String>, unseen: Set<String>) -> [String]` | `Hiding.swift:172, 175` | own + the three system owners + (visible − always) + unseen, sorted | — |
-| H5 | `enum HideStep { skip, release, apply }`; `hideStep(disabled:, wanted:, latched:, ncOpen:, own: OwnItem) -> (step: HideStep, latched: Bool)` with `OwnItem { onBar, parked, notFound }`; `clickToggle(hidden:, latched:) -> (hidden: Bool, latched: Bool)` | `Hiding.swift:136-143`; `main.swift:175` | one Bool latch, exactly as `broken` today; no cause parameter | K-01: (not latched, notFound) → (`release`, latched); (latched, onBar) → (`skip`, latched) |
+| H5 | `enum HideStep { skip, release, apply }`; `hideStep(disabled:, wanted:, latched:, missing:, ncOpen:, own: OwnItem) -> (step: HideStep, latched: Bool, missing: Bool)` with `OwnItem { onBar, parked, notFound }`; `clickToggle(hidden:, latched:) -> (hidden: Bool, latched: Bool)` | `Hiding.swift:136-143`; `main.swift:175` | latch + missing bit, see F-1 | K-01: (not latched, notFound) → (`release`, latched); (latched, onBar) → (`skip`, latched) |
 | H6 | `barVisibility(_ frames: [CGRect], screens: [BarScreen]) -> [Bool]` (frames sorted by x, largest first) | the loop at `AX.swift:53-57` | on bar, and x ≥ the **first** screen's `notchMinX ?? 0`, and midpoint ≤ the previous frame's x | V-02: false, false, true. V-03: true, true, true. V-04: A false |
 | H7 | `ownItemMoved(window: CGRect, lastMe: CGRect, screens:) -> Bool` (`window` = our status window's AppKit frame, `lastMe` = our AX frame of the last read) | the condition at `Hiding.swift:91` | `abs(window.midX − lastMe.midX) > 1`; the rest of `window` and `screens` unused today | D-02: true |
 | H8 | `struct ReapplyBurst`: `mutating event() -> (release: Bool, token: Int)`, `mutating due(_ token: Int) -> Bool` (read now?) | `Hiding.swift:47-48`: `stopHiding()` when `release`; the delayed block calls `refreshHide()` when `due(token)` | today: `release` always true, `due` always true | D-03: 6 releases, 6 reads |

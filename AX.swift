@@ -171,7 +171,7 @@ func sameSpot(_ a: CGRect?, _ b: CGRect?) -> Bool {
     }
 }
 
-/// Our own status item's AX frame. Main thread only: AX for our own pid is answered in-process by AppKit on the calling thread (crash 2026-11, C2); settledRead hops here.
+/// Our own status item's AX frame. Main thread only: AX for our own pid is answered in-process by AppKit on the calling thread (crash 2026-12-07, C2); settledRead hops here.
 func ownFrame() -> CGRect? {
     guard let bar = ax(AXUIElementCreateApplication(getpid()), "AXExtrasMenuBar"), let raw = kids(bar as! AXUIElement).first else { return nil }
     return rect(actions(raw).isEmpty ? (kids(raw).first ?? raw) : raw)
