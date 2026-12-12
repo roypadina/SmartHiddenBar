@@ -364,13 +364,12 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let e = NSApp.currentEvent, flags = NSEvent.modifierFlags  // macOS 27 status clicks carry no modifiers/clickCount
         if flags.contains(.option) { return barUp ? hideBar() : showBar() }
         if e?.type == .rightMouseUp || flags.contains(.control) || disabled || !AXIsProcessTrusted() { return popUp(menu, below: button) }
-        switch clickMode(mouseScreen()) {
-        case "toggle": toggleHidden()
-        case "bar": barUp ? hideBar() : showBar()
-        default:  // cycle: expand → icon bar with what's still off the bar (always hidden, overflow) → collapse
-            if hidden { toggleHidden() }
-            else if !barUp, last.contains(where: offBar) { showBar() }
-            else { hideBar(); toggleHidden() }
+        // cycle: expand → icon bar with what's still off the bar (always hidden, overflow) → collapse
+        switch clickAction(mode: clickMode(mouseScreen()), hidden: hidden, barUp: barUp, anyOffBar: last.contains(where: offBar)) {
+        case .toggle: toggleHidden()
+        case .showBar: showBar()
+        case .hideBar: hideBar()
+        case .hideBarThenToggle: hideBar(); toggleHidden()
         }
     }
 
@@ -506,7 +505,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Off the bar right now: parked by macOS, or ours while hidden (AX keeps reporting those at their on-bar frames).
     func offBar(_ e: Extra) -> Bool {
         let b = e.app.bundleIdentifier ?? ""
-        return !e.isVisible || (hidden && !disabled && denied.contains(b)) || (assertion != nil && alwaysHidden.contains(b))
+        return isOffBar(visible: e.isVisible, bundle: b, hidden: hidden, disabled: disabled, denied: denied, restricted: assertion != nil, always: alwaysHidden)
     }
 
     func showBar() {

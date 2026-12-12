@@ -64,11 +64,11 @@ extension Lister {
     /// always-hidden list. The first run only records what's already there.
     func noteNewApps(_ all: [Extra]) {
         let d = UserDefaults.standard
-        let seen = Set(all.compactMap(\.app.bundleIdentifier).filter { !$0.hasPrefix("com.apple.") })
-        guard let known = d.stringArray(forKey: "knownApps").map(Set.init) else { return d.set(seen.sorted(), forKey: "knownApps") }
-        let fresh = seen.subtracting(known)
+        let stored = d.stringArray(forKey: "knownApps")
+        let (known, fresh) = freshApps(all.compactMap(\.app.bundleIdentifier), known: stored)
+        guard stored != nil else { return d.set(known, forKey: "knownApps") }
         guard !fresh.isEmpty else { return }
-        d.set(known.union(fresh).sorted(), forKey: "knownApps")
+        d.set(known, forKey: "knownApps")
         let show = d.string(forKey: "newApps") != "hide"
         log("new menu bar apps, \(show ? "shown" : "hidden"): \(fresh.sorted())")
         if show { shownNew.formUnion(fresh) }
@@ -121,7 +121,8 @@ extension Lister {
                 self.last = all
                 self.lastMe = me
                 let alive = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
-                self.seenPids = self.seenPids.union(all.filter { onBar($0.y) }.map(\.app.processIdentifier)).intersection(alive)
+                self.seenPids = nextSeen(self.seenPids, listed: Set(all.map(\.app.processIdentifier)),
+                                         onBar: Set(all.filter { onBar($0.y) }.map(\.app.processIdentifier)), alive: alive, ownFound: me != nil)
                 self.noteNewApps(all)
                 self.applyHide(all, me)
                 if changed { NotificationCenter.default.post(name: inventoryChanged, object: nil) }  // Settings' app list

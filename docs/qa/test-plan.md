@@ -374,7 +374,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 
 ### N — New, relaunched and re-created items (S3, S4)
 
-#### N-01 | P1 | unit | DEFERRED | The first inventory only records the apps; later a never-seen app is reported as new once
+#### N-01 | P1 | unit | GUARD | The first inventory only records the apps; later a never-seen app is reported as new once
 - Status when built: GUARD.
 - **Given** no known-apps list yet.
 - **When** `freshApps` (H10) gets ids {`com.example.a`, `com.apple.x`}; then, with the stored list, {`com.example.a`,
@@ -383,7 +383,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   [`com.example.a`, `com.example.b`]. Call 3: nothing new. `com.apple.*` never appears in either.
 - **Evidence** 1.8.2 (`Hiding.swift:64-74`), no check until now.
 
-#### N-02 | P2 | unit | DEFERRED | A process whose item has left the bar's list is treated as unseen again
+#### N-02 | P2 | unit | DECISION | A process whose item has left the bar's list is treated as unseen again
 - Status when built: DECISION (PD-4; differs from today → `knownBug("N-02", "PD-4 open")`).
 - **Given** seen pids {10}; pid 10 (`com.example.toggler`, in `/Applications`) is alive; a read that found our own item
   on the bar lists no item for pid 10.
@@ -393,7 +393,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   list is never placed and never listed (`AX.swift:100-104`).
 - **Evidence** S3, suspected from code; no field data.
 
-#### N-03 | P2 | unit | DEFERRED | A read that does not find our own item forgets no process
+#### N-03 | P2 | unit | GUARD | A read that does not find our own item forgets no process
 - Status when built: GUARD.
 - **Given** seen pids {10, 11}, both alive.
 - **When** `nextSeen` runs for a read with no items and our own item not found (lock screen).
@@ -411,7 +411,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 
 ### HK — Shortcuts
 
-#### HK-01 | P1 | unit | DEFERRED | A corrupt stored shortcut is "no shortcut", never a trap
+#### HK-01 | P1 | unit | GUARD | A corrupt stored shortcut is "no shortcut", never a trap
 - Status when built: GUARD.
 - **Given** stored values nil, `""`, `"abc"`, `"11"`, `"11:6144:1"`, `"-1:0"`, `"65536:0"`, `"11:-5"`,
   `"11:4294967296"`, `"11:99999999999999999999"`.
@@ -419,7 +419,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** nil for all. `"11:6144"` gives key 11, mods 6144; `"65535:4294967295"` gives key 65535, mods 4294967295.
 - **Evidence** `Shortcuts.swift:16-20` ("corrupt defaults must not trap": the values go into `UInt32(…)` at `:90`).
 
-#### HK-02 | P2 | unit | DEFERRED | Each old preset migrates to its key combination; an unknown one to "off"
+#### HK-02 | P2 | unit | GUARD | Each old preset migrates to its key combination; an unknown one to "off"
 - Status when built: GUARD.
 - **Given** legacy `hotkey` values nil, `ctrl-opt-b`, `ctrl-opt-cmd-m`, `ctrl-opt-h`, `ctrl-opt-m`, `something-else`.
 - **When** `legacyBarShortcut` (H9) maps each.
@@ -430,7 +430,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 
 ### U — Usage counts
 
-#### U-01 | P1 | unit | DEFERRED | Every usage counter the app sends is one the relay accepts
+#### U-01 | P1 | unit | GUARD | Every usage counter the app sends is one the relay accepts
 - Status when built: GUARD.
 - **Given** the app's Swift sources in the repo root (read as text).
 - **When** the test collects every string literal passed to `count("…")` and every literal that starts with
@@ -465,7 +465,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** the row's target is set to `NSApp` after it is created.
 - **Evidence** fixed in 1.1.0: with the row's default target the item is disabled (`main.swift:441-442`).
 
-#### X-03 | P1 | unit | DEFERRED | Cycle click: show → icon bar with what is still off the bar → hide
+#### X-03 | P1 | unit | GUARD | Cycle click: show → icon bar with what is still off the bar → hide
 - Status when built: GUARD.
 - **Given** click mode `cycle`.
 - **When** `clickAction` (H10) is asked for: (a) hidden; (b) shown, icon bar down, something off the bar; (c) shown,
@@ -474,7 +474,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   icon bar.
 - **Evidence** `main.swift:357-372` (README click modes).
 
-#### X-04 | P2 | unit | DEFERRED | A settings window takes focus back once, within 1.5 s, and never after user input
+#### X-04 | P2 | unit | GUARD | A settings window takes focus back once, within 1.5 s, and never after user input
 - Status when built: GUARD.
 - **Given** the window was shown `elapsed` s ago; the last click or key press was `sinceInput` s ago.
 - **When** `mayRetakeFront` (H10) is asked.
@@ -488,7 +488,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** L = P → run; L ≠ P and P inside `/Applications/` → unregister the other copies, look again; still ≠ → alert + exit.
 - **Evidence** fixed in 1.1.3.
 
-#### X-06 | P2 | unit | DEFERRED | The icon bar lists exactly what is off the bar right now
+#### X-06 | P2 | unit | GUARD | The icon bar lists exactly what is off the bar right now
 - Status when built: GUARD.
 - **When** `isOffBar` (H10) is asked for an item that is: (a) not visible; (b) visible, bundle denied, hidden on;
   (c) same, hidden off; (d) same as (b) but disabled; (e) visible, always-hidden, a restriction held; (f) same, no

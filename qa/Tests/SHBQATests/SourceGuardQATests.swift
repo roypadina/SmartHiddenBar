@@ -21,4 +21,27 @@ final class SourceGuardQATests: QACase {
         let rest = src[(i + 1)...].prefix { !$0.contains("menu.addItem(\(name))") }
         XCTAssertTrue(rest.contains { $0.contains("\(name).target = NSApp") }, "Quit row target must be NSApp")
     }
+
+    func test_U01_usageCountersMatchRelayList() {
+        let call = try! NSRegularExpression(pattern: #"(?<![\w.])count\(([^)]*)\)|UsageData\.count\(([^)]*)\)"#)
+        let lit = try! NSRegularExpression(pattern: #""((?:supportCard|feedbackCard)_\w+)""#)
+        var names = Set<String>(), calls = 0
+        for (file, lines) in appSources() {
+            for l in lines where !l.contains("func count(") {
+                let r = NSRange(l.startIndex..., in: l)
+                for m in call.matches(in: l, range: r) {
+                    calls += 1
+                    let arg = (0...2).compactMap { Range(m.range(at: $0), in: l).map { String(l[$0]) } }.last!.trimmingCharacters(in: .whitespaces)
+                    if arg.hasPrefix("\"") { names.insert(arg.trimmingCharacters(in: CharacterSet(charactersIn: "\""))) }
+                    else if !["FeedbackWiring.swift", "UsageData.swift"].contains(file), arg != "name" {
+                        XCTFail("count() in \(file) with non-literal argument: \(l)")
+                    }
+                }
+                for m in lit.matches(in: l, range: r) { names.insert((l as NSString).substring(with: m.range(at: 1))) }
+            }
+        }
+        if calls < 4 { XCTFail("HARNESS: scan found \(calls) count( calls"); return }
+        XCTAssertEqual(names, ["reveals", "tidyUps", "appMenuOpened", "iconBarOpened", "supportCard_tip", "supportCard_snooze",
+                               "supportCard_never", "feedbackCard_report", "feedbackCard_notNow", "feedbackCard_never"])
+    }
 }

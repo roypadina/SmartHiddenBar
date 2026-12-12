@@ -1,7 +1,8 @@
+import Carbon
 import CoreGraphics
 import Foundation
 
-// Pure hide decisions (QA harness H3-H5): no NSScreen, UserDefaults, AX, log, Lister.
+// Pure hide decisions (QA harness H3-H10): no NSScreen, UserDefaults, AX, log, Lister.
 
 /// Each item on the bar of its display: parked (off every bar), right of our icon, or left of it (distance from its own
 /// display's right edge, see `fromRight`). `me` is our item's AX frame; items carry their AX frame (one per item).
@@ -49,4 +50,54 @@ struct ReapplyBurst {
     private var count = 0
     mutating func event() -> (release: Bool, token: Int) { count += 1; return (true, count) }
     mutating func due(_ token: Int) -> Bool { true }
+}
+
+/// "keyCode:carbonMods" as stored; nil for anything else (corrupt defaults must not trap in `UInt32(…)`).
+func parseShortcut(_ s: String?) -> (key: Int, mods: Int)? {
+    let p = (s ?? "").split(separator: ":").compactMap { Int($0) }
+    guard p.count == 2, (0...0xFFFF).contains(p[0]), (0...Int(UInt32.max)).contains(p[1]) else { return nil }
+    return (p[0], p[1])
+}
+
+/// The old preset picker value ("hotkey", nil = default ⌃⌥B) as a stored shortcut; "" = off.
+func legacyBarShortcut(_ preset: String?) -> String {
+    let presets = ["ctrl-opt-b": (kVK_ANSI_B, controlKey | optionKey), "ctrl-opt-cmd-m": (kVK_ANSI_M, controlKey | optionKey | cmdKey),
+                   "ctrl-opt-h": (kVK_ANSI_H, controlKey | optionKey), "ctrl-opt-m": (kVK_ANSI_M, controlKey | optionKey)]
+    return presets[preset ?? "ctrl-opt-b"].map { "\($0.0):\($0.1)" } ?? ""
+}
+
+/// Known-apps bookkeeping: `known` nil = first run (records, nothing fresh). com.apple.* is never tracked.
+func freshApps(_ ids: [String], known: [String]?) -> (known: [String], fresh: Set<String>) {
+    let seen = Set(ids.filter { !$0.hasPrefix("com.apple.") })
+    guard let known else { return (seen.sorted(), []) }
+    let fresh = seen.subtracting(known)
+    return (Set(known).union(fresh).sorted(), fresh)
+}
+
+/// Pids that have shown an item: kept until they exit. `listed` and `ownFound` are unused today (PD-4).
+func nextSeen(_ seen: Set<pid_t>, listed: Set<pid_t>, onBar: Set<pid_t>, alive: Set<pid_t>, ownFound: Bool) -> Set<pid_t> {
+    seen.union(onBar).intersection(alive)
+}
+
+enum ClickAction { case toggle, showBar, hideBar, hideBarThenToggle }
+/// Left click on the status item per the display's click mode ("toggle" | "bar" | anything else = cycle).
+func clickAction(mode: String, hidden: Bool, barUp: Bool, anyOffBar: Bool) -> ClickAction {
+    switch mode {
+    case "toggle": return .toggle
+    case "bar": return barUp ? .hideBar : .showBar
+    default:
+        if hidden { return .toggle }
+        if !barUp, anyOffBar { return .showBar }
+        return .hideBarThenToggle
+    }
+}
+
+/// Icon-bar membership: parked by macOS, or ours while hidden, or always-hidden while a restriction is held.
+func isOffBar(visible: Bool, bundle: String, hidden: Bool, disabled: Bool, denied: Set<String>, restricted: Bool, always: Set<String>) -> Bool {
+    !visible || (hidden && !disabled && denied.contains(bundle)) || (restricted && always.contains(bundle))
+}
+
+/// Settings window takes activation back once, within 1.5 s, and never after user input.
+func mayRetakeFront(done: Bool, elapsed: TimeInterval, sinceInput: TimeInterval, regular: Bool, windowVisible: Bool) -> Bool {
+    !done && elapsed < 1.5 && sinceInput > elapsed && regular && windowVisible
 }
