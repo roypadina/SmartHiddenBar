@@ -23,6 +23,11 @@ final class DisplayChangeQATests: QACase {
         XCTAssertTrue(ownItemMoved(window: window(midX: 1212), lastMe: ax(midX: -300), screens: Screens.sideBySide))
     }
 
+    func test_D14_windowOnNoDisplayCountsAsMoved() {
+        // window centre above every display (AppKit y 5000); lastMe on the primary bar 364 from its edge, same raw x
+        XCTAssertTrue(ownItemMoved(window: CGRect(x: 1137, y: 5000, width: 22, height: 24), lastMe: ax(midX: 1148), screens: Screens.sideBySide))
+    }
+
     func test_D09_dragOnTheExternalDisplayAfterASwitchIsStillAMove() {
         // last read: built-in bar, 364 from its edge; now on the external display, 300 from its edge
         XCTAssertTrue(ownItemMoved(window: window(midX: 4072 - 300), lastMe: ax(midX: 1512 - 364), screens: Screens.sideBySide))
