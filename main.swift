@@ -172,7 +172,9 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func toggleHidden() {
         guard !disabled else { return }
-        if broken { broken = false } else { hidden.toggle() }  // after a failure the click retries instead of flipping
+        let click = clickToggle(hidden: hidden, latched: broken)  // after a failure the click retries instead of flipping
+        if click.hidden != hidden { hidden = click.hidden }
+        broken = click.latched
         applyHidden()
         tidyToggled()
     }

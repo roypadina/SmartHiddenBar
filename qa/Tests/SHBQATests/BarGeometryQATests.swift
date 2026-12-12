@@ -21,4 +21,15 @@ final class BarGeometryQATests: QACase {
         XCTAssertFalse(onBar(982, screens: st))
         XCTAssertFalse(onBar(10, screens: st))
     }
+
+    func test_G03_everyItemLandsInExactlyOneSidePerDisplay() {
+        func item(_ id: String, _ x: CGFloat, _ y: CGFloat) -> (id: String, frame: CGRect) { ("com.example.\(id)", CGRect(x: x, y: y, width: 22, height: 24)) }
+        let me = CGRect(x: 3697, y: -458, width: 22, height: 24)
+        let items = [item("a", 1197, 0), item("b", 997, 0), item("c", 3857, -458), item("d", 3357, -458), item("p", 0, 982),
+                     item("split", 3907, -458), item("split", 3257, -458)]
+        let s = barSides(items, me: me, screens: Screens.sideBySide)
+        XCTAssertEqual(s.right, ["com.example.a", "com.example.c", "com.example.split"])
+        XCTAssertEqual(s.left, ["com.example.b", "com.example.d", "com.example.split"])
+        XCTAssertEqual(s.parked, ["com.example.p"])
+    }
 }

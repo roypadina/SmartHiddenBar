@@ -145,7 +145,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 - **Then** true for 0, 2, 9, −458, −449, −1440; false for 10, −2 and 982.
 - **Evidence** `AX.swift:68-72`; the parked position is the macOS 27 behaviour noted at `AX.swift:51`.
 
-#### G-03 | P0 | unit | DEFERRED | Every item lands in exactly one of right / left / parked, per display
+#### G-03 | P0 | unit | GUARD | Every item lands in exactly one of right / left / parked, per display
 - Status when built: GUARD.
 - **Given** `sideBySide`; our item at `(3697, −458)` width 22 (midX 3708, 364 from the edge); items:
   `com.example.a` at `(1197, 0)` (centre 300 from its edge), `com.example.b` at `(997, 0)` (500),
@@ -167,7 +167,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 
 ### L — Allow-list (what stays on the bar)
 
-#### L-01 | P0 | unit | DEFERRED | Our own id and the system owners are on every allow-list
+#### L-01 | P0 | unit | GUARD | Our own id and the system owners are on every allow-list
 - Status when built: GUARD.
 - **Given** own id `com.example.shb`; `visible` = {}; `always` = {`com.example.shb`, `com.apple.controlcenter`}; `unseen` = {}.
 - **When** the list is built (`allowList`, H4).
@@ -175,7 +175,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
   and is sorted.
 - **Evidence** `Hiding.swift:170-175`. Invariant I1.
 
-#### L-02 | P0 | unit | DEFERRED | Hiding keeps what is right of our icon and drops what is left of it and the always-hidden apps
+#### L-02 | P0 | unit | GUARD | Hiding keeps what is right of our icon and drops what is left of it and the always-hidden apps
 - Status when built: GUARD.
 - **Given** `single`; our item at x 1100 (midX 1111); items `right1` 1200, `right2` 1300, `left1` 1000, `left2` 900,
   `split` at 950 and 1250, `parked` at `(0, 982)`, `always` 1350 (all `com.example.*`); known apps = {`gone`, `left1`};
@@ -187,7 +187,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 - **Evidence** the app's core promise (README; `Hiding.swift:131-133`). Invariant I2. The single functions are covered
   in 2.0; this pins their composition.
 
-#### L-03 | P1 | unit | DEFERRED | A running app that has not shown an item yet is allowed even when it is always-hidden
+#### L-03 | P1 | unit | GUARD | A running app that has not shown an item yet is allowed even when it is always-hidden
 - Status when built: GUARD.
 - **Given** `visible` = {}, `always` = {`com.example.always`}, `unseen` = {`com.example.always`, `com.example.new`}.
 - **When** the list is built.
@@ -200,7 +200,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 All K scenarios drive `hideStep` (H5): one call per read, the returned latch fed into the next call. `own` is "on the
 bar", "parked" (listed, off the bar) or "not found".
 
-#### K-01 | P0 | unit | DEFERRED | Hiding comes back by itself on the first read that finds our item on the bar again
+#### K-01 | P0 | unit | XFAIL-C | Hiding comes back by itself on the first read that finds our item on the bar again
 - Status when built: XFAIL-C.
 - **Given** wanted, not disabled, not latched, Notification Center closed.
 - **When** read 1 does not find our item (lock screen, display sleep), read 2 (next poll, 5 s later) finds it on the
@@ -212,7 +212,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Evidence** C1: 85 "own item not found" episodes in 35 days of field log; in 56 of them other apps' items were
   readable again before hiding came back. Invariant I5.
 
-#### K-02 | P0 | unit | DEFERRED | While our own item is not on the bar, no allow-list is held
+#### K-02 | P0 | unit | GUARD | While our own item is not on the bar, no allow-list is held
 - Status when built: GUARD.
 - **Given** wanted, not latched.
 - **When** a read does not find our item; then a second read does not find it either.
@@ -220,14 +220,14 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Evidence** `Hiding.swift:137-143` ("release rather than leave nothing to click"); the nil own frame reaches this
   step by design (`tests/main.swift:36`). Invariant I4.
 
-#### K-03 | P1 | unit | DEFERRED | A failed activation is not retried by the poll
+#### K-03 | P1 | unit | GUARD | A failed activation is not retried by the poll
 - Status when built: GUARD.
 - **Given** the latch was set by a failed activation (`Hiding.swift:191-194`); our item is on the bar.
 - **When** three polls run.
 - **Then** each answers `skip` and the latch stays set.
 - **Evidence** `main.swift:43`: retrying a failing private API every 5 s would flash the bar. A fix for K-01 must keep this.
 
-#### K-04 | P1 | unit | DEFERRED | Our own item parked off the bar releases hiding and waits for the user
+#### K-04 | P1 | unit | DECISION | Our own item parked off the bar releases hiding and waits for the user
 - Status when built: DECISION (PD-1; the default equals today's behaviour, so no `knownBug`).
 - **Given** wanted, not latched.
 - **When** read 1 lists our item parked; read 2 finds it on the bar (the release put it back).
@@ -235,7 +235,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Evidence** `Hiding.swift:137-143`. A parked own item means our own allow-list (or macOS) hides us: retrying would
   loop release → apply → parked every poll. 5 further C1 episodes in the field log were "parked"; they stay latched under this default.
 
-#### K-05 | P1 | unit | DEFERRED | A click while latched retries hiding and does not flip shown / hidden
+#### K-05 | P1 | unit | GUARD | A click while latched retries hiding and does not flip shown / hidden
 - Status when built: GUARD.
 - **Given** hidden = true, latched.
 - **When** the user clicks (`clickToggle`, H5).
@@ -248,7 +248,7 @@ Every T test calls `settledRead` the way the app does: from a background queue, 
 an `XCTestExpectation` (which keeps the main run loop and main queue served). A test that calls it on the main thread
 would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `own` is always a fake.
 
-#### T-01 | P0 | unit | DEFERRED | Our own status item's frame is read only on the main thread
+#### T-01 | P0 | unit | XFAIL-C | Our own status item's frame is read only on the main thread
 - Status when built: XFAIL-C.
 - **Given** an `own` closure that records `Thread.isMainThread` on every call and returns a fixed frame; a walk of 60 ms;
   settle 0.1 s.
@@ -262,7 +262,7 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **Contract this test fixes:** the hop to the main thread belongs to `settledRead` (it owns the sampler), not to
   `ownFrame`. A fix placed only inside `ownFrame` leaves this test red.
 
-#### T-02 | P1 | unit | DEFERRED | Called off the main thread, a still bar gives the walk and our frame; a move during the walk gives a re-read
+#### T-02 | P1 | unit | GUARD | Called off the main thread, a still bar gives the walk and our frame; a move during the walk gives a re-read
 - Status when built: GUARD.
 - **Given** a fake bar at x 2929; settle 0.1 s.
 - **When** (a) the walk sleeps 50 ms and the bar does not move; (b) the walk moves the bar to 3289.
@@ -270,7 +270,7 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **Evidence** same rule as `tests/main.swift:16-38`, which calls it on the main thread only. This is the calling
   pattern the app uses (`Hiding.swift:105-106`) and the one a C2 fix changes. Invariant I7.
 
-#### T-03 | P1 | unit | DEFERRED | A whole-point move of our item during the read means "re-read"
+#### T-03 | P1 | unit | DECISION | A whole-point move of our item during the read means "re-read"
 - Status when built: DECISION (PD-2; differs from today → `knownBug("T-03", "PD-2 open")`).
 - **Given** a fake bar at x 3000; settle 0.1 s.
 - **When** (a) the walk moves the bar by 1 pt and it stays there; (b) the walk moves it by 0.5 pt.

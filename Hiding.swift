@@ -133,21 +133,20 @@ extension Lister {
     /// Several displays: positions are compared as distance from their own display's right edge (`fromRight`).
     func applyHide(_ all: [Extra], _ me: CGRect?) {
         let always = alwaysHidden
-        guard !disabled, hidden || !always.isEmpty, !broken, !ncOpen else { return }
-        // Our own item parked (or gone) = the allow-list is hiding us too: release rather than leave nothing to click.
-        guard let me, onBar(me.minY) else {
+        let own: OwnItem = me == nil ? .notFound : (onBar(me!.minY) ? .onBar : .parked)
+        let gate = hideStep(disabled: disabled, wanted: hidden || !always.isEmpty, latched: broken, ncOpen: ncOpen, own: own)
+        switch gate.step {
+        case .skip: return
+        case .release:
             stopHiding()
-            broken = true
+            broken = gate.latched
             updateIcon()
-            return log("hide: own item \(me == nil ? "not found" : "parked"), released")
+            return log("hide: own item \(own == .notFound ? "not found" : "parked"), released")
+        case .apply: break
         }
-        var right = Set<String>(), left = Set<String>(), parked = Set<String>()
-        for e in all {
-            guard let b = e.app.bundleIdentifier else { continue }
-            if !onBar(e.y) { parked.insert(b) }
-            else if fromRight(e.x + e.width / 2, e.y) < fromRight(me.midX, me.minY) { right.insert(b) }
-            else { left.insert(b) }
-        }
+        guard let me else { return }
+        let items = all.compactMap { e in e.app.bundleIdentifier.map { (id: $0, frame: CGRect(x: e.x, y: e.y, width: e.width, height: e.height)) } }
+        var (right, left, parked) = barSides(items, me: me, screens: BarScreen.current)
         right = rightOfUs(right, left, splitHides: UserDefaults.standard.string(forKey: "splitApps") == "hide")
         // Parked for more than a poll although our list allows it = macOS itself keeps it off the bar: System Settings ›
         // Menu Bar › "Allow in the Menu Bar" is off for that app (MenuBarAgent persists it per app and parks the item at
@@ -167,12 +166,9 @@ extension Lister {
         let newly = left.subtracting(denied).subtracting(right).subtracting(shownNew), back = denied.intersection(right)
         if !newly.isEmpty || !back.isEmpty { log("hide: me \(Int(me.midX)) denied +\(newly.sorted()) -\(back.sorted())") }
         denied = nextDenied(denied, left: left, right: right, shownNew: shownNew)
-        let own = Bundle.main.bundleIdentifier ?? "com.roypadina.SmartHiddenBar"
-        // System owners too: phase 1 never hides macOS's own items (Now Playing may be bundle-owned, not a system id).
-        let system = ["com.apple.MenuBarAgent", "com.apple.controlcenter", "com.apple.systemuiserver"]
         let known = Set(UserDefaults.standard.stringArray(forKey: "knownApps") ?? [])
         let visible = visibleBundles(hidden: hidden, right: right, left: left, parked: parked, known: known, denied: denied)
-        let allow = Set([own] + system).union(visible.subtracting(always)).union(unseenNow()).sorted()
+        let allow = allowList(own: Bundle.main.bundleIdentifier ?? "com.roypadina.SmartHiddenBar", visible: visible, always: always, unseen: unseenNow())
         // Allowed but MenuBarAgent can't match it (outside /Applications, or LaunchServices picks another copy): it stays
         // off the bar while we hide, wherever it sits, and its leaving shifts our icon. Say so once per process.
         for e in all {
