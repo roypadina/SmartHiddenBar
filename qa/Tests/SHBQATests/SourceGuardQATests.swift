@@ -44,4 +44,10 @@ final class SourceGuardQATests: QACase {
         XCTAssertEqual(names, ["reveals", "tidyUps", "appMenuOpened", "iconBarOpened", "supportCard_tip", "supportCard_snooze",
                                "supportCard_never", "feedbackCard_report", "feedbackCard_notNow", "feedbackCard_never"])
     }
+
+    func test_X07_iconCaptureCropsOnlyThePrimaryBar() {
+        let line = appSource("Icons.swift").first { $0.contains("let items = extras()") }
+        XCTAssertNotNil(line, "HARNESS: captureIcons filter line not found, scan broken")
+        XCTAssertTrue(line?.contains("(-1..<10).contains($0.y)") ?? false, "captureIcons filter must keep the primary bar's y band")
+    }
 }

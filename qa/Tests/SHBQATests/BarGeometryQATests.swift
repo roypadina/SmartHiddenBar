@@ -37,17 +37,15 @@ final class BarGeometryQATests: QACase {
         let me = CGRect(x: 2145, y: 0, width: 30, height: 24)  // midX 2160, 400 from the primary's edge
         let stale = CGRect(x: -715, y: 0, width: 30, height: 24)  // y of the primary bar, x on the left display (bar at y 200)
         let s = barSides([("com.example.stale", stale)], me: me, screens: Screens.leftLow)
-        knownBug("G-04", "suspected AX.swift fromRight no-match") { XCTAssertFalse(s.left.contains("com.example.stale")) }
+        XCTAssertFalse(s.left.contains("com.example.stale"))
     }
 
     func test_G05_itemRightOfEveryDisplayIsNeitherRightNorLeft() {
         let me = CGRect(x: 989, y: 0, width: 22, height: 24)  // midX 1000 on the primary bar
         let ghost = CGRect(x: 4989, y: 0, width: 22, height: 24)  // stale frame right of every display
         let s = barSides([("com.example.ghost", ghost)], me: me, screens: Screens.sideBySide)
-        knownBug("G-05", "fable check A bug 2: fromRight no-match") {
-            XCTAssertFalse(s.right.contains("com.example.ghost"))
-            XCTAssertFalse(s.left.contains("com.example.ghost"))
-        }
+        XCTAssertFalse(s.right.contains("com.example.ghost"))
+        XCTAssertFalse(s.left.contains("com.example.ghost"))
     }
 
     func test_G06_ownFrameOnNoDisplayClassesNothing() {
@@ -55,9 +53,17 @@ final class BarGeometryQATests: QACase {
         let items = [("com.example.a", CGRect(x: 989, y: 0, width: 22, height: 24)),
                      ("com.example.b", CGRect(x: 1189, y: 0, width: 22, height: 24))]
         let s = barSides(items, me: me, screens: Screens.sideBySide)
-        knownBug("G-06", "fable check A bug 2: fromRight no-match") {
-            XCTAssertTrue(s.right.isEmpty)
-            XCTAssertTrue(s.left.isEmpty)
-        }
+        XCTAssertTrue(s.right.isEmpty)
+        XCTAssertTrue(s.left.isEmpty)
+    }
+
+    func test_G07_unplacedItemIsParkedAndPlacedItemKeepsItsSide() {
+        let me = CGRect(x: 989, y: 0, width: 22, height: 24)  // midX 1000 on the primary bar
+        let items = [("com.example.stale", CGRect(x: 4989, y: 0, width: 22, height: 24)),
+                     ("com.example.normal", CGRect(x: 789, y: 0, width: 22, height: 24))]  // 700 from the edge: left of us
+        let s = barSides(items, me: me, screens: Screens.sideBySide)
+        XCTAssertEqual(s.parked, ["com.example.stale"])
+        XCTAssertEqual(s.left, ["com.example.normal"])
+        XCTAssertTrue(s.right.isEmpty)
     }
 }

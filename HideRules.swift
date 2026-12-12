@@ -4,16 +4,15 @@ import Foundation
 
 // Pure hide decisions (QA harness H3-H10): no NSScreen, UserDefaults, AX, log, Lister.
 
-/// Each item on the bar of its display: parked (off every bar), right of our icon, or left of it (distance from its own
-/// display's right edge, see `fromRight`). `me` is our item's AX frame; items carry their AX frame (one per item).
+/// Each item on the bar of its display: parked (off every bar, on no display (stale frame), or anything when our own spot
+/// is unknown), right of our icon, or left of it (distance from its own display's right edge, see `fromRight`). `me` is our item's AX frame; items carry their AX frame (one per item).
 func barSides(_ items: [(id: String, frame: CGRect)], me: CGRect, screens: [BarScreen])
     -> (right: Set<String>, left: Set<String>, parked: Set<String>) {
     var right = Set<String>(), left = Set<String>(), parked = Set<String>()
-    let mine = fromRight(me.midX, me.minY, screens: screens)
+    let mine = barDisplay(me.midX, me.minY, screens: screens).map { _ in fromRight(me.midX, me.minY, screens: screens) }
     for (b, f) in items {
-        if !onBar(f.minY, screens: screens) { parked.insert(b) }
-        else if fromRight(f.midX, f.minY, screens: screens) < mine { right.insert(b) }
-        else { left.insert(b) }
+        guard let mine, barDisplay(f.midX, f.minY, screens: screens) != nil else { parked.insert(b); continue }
+        if fromRight(f.midX, f.minY, screens: screens) < mine { right.insert(b) } else { left.insert(b) }
     }
     return (right, left, parked)
 }

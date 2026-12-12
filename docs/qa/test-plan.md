@@ -155,33 +155,38 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 - **Then** right = {a, c, split}, left = {b, d, split}, parked = {p}.
 - **Evidence** `Hiding.swift:144-150`. Invariants I2, I3.
 
-#### G-04 | P2 | unit | XFAIL-S | An on-bar item whose position matches no display is not classed "left of us"
-- Status when built: XFAIL-S.
+#### G-04 | P2 | unit | GUARD | An on-bar item whose position matches no display is not classed "left of us"
+- Status when built: GUARD (fixed in F-5; was XFAIL-S).
 - **Given** `leftLow`; our item on the primary bar at midX 2160 (400 from the edge); `com.example.stale` reports
   `(−715, 0)`: its y matches the primary's bar, its x lies on the left display, whose bar is at y = 200.
 - **When** the sides are computed.
 - **Then** `com.example.stale` is not in `left` (fail open: an item we cannot place is never hidden).
-- **Today** `onBar(0)` is true (any display's y, `AX.swift:71`), but `fromRight` finds no display holding both x and y
-  and returns `0 − x` = 700 for its centre (`AX.swift:79-80`), which is > 400: classed left and denied.
+- **Was** `fromRight` gave a garbage distance for a frame on no display, so it was classed left and denied; now `barSides` parks it.
 - **Evidence** suspected from code; the field log has lines with our item or a denied item at negative x.
 
-#### G-05 | P1 | unit | XFAIL-S | An on-bar item whose x is right of every display is not classed "right of us"
-- Status when built: XFAIL-S (added round 1, fable check A).
+#### G-05 | P1 | unit | GUARD | An on-bar item whose x is right of every display is not classed "right of us"
+- Status when built: GUARD (fixed in F-5; was XFAIL-S).
 - **Given** `sideBySide`; our item on the primary bar at midX 2160; `com.example.ghost` reports an on-bar y and an x
   right of every display (a stale frame from an old arrangement); `com.example.ghost` is in `denied`.
 - **When** the sides are computed.
 - **Then** `com.example.ghost` is in neither `right` nor `left` (fail safe: an item we cannot place changes nothing).
-- **Today** `fromRight` returns `0 − x` (negative), which is < ours: classed right, so `nextDenied` removes it from
-  `denied` and a hidden app is shown until the next poll (`AX.swift` `fromRight` no-match fallback).
+- **Was** a garbage negative distance classed it right, un-denying a hidden app; now it is parked (never newly denied, never un-denied).
 - **Evidence** fable check A (missed bug 2), from code; no field data.
 
-#### G-06 | P1 | unit | XFAIL-S | When our own frame matches no display, no item is classed left or right
-- Status when built: XFAIL-S (added round 1, fable check A).
+#### G-06 | P1 | unit | GUARD | When our own frame matches no display, no item is classed left or right
+- Status when built: GUARD (fixed in F-5; was XFAIL-S).
 - **Given** `sideBySide`; our own frame on an on-bar y but an x on no display; two items on the primary bar.
 - **When** the sides are computed.
 - **Then** `right` and `left` are both empty (the split is unknown; parked items stay parked).
-- **Today** our distance is `0 − x`, so every item lands on one side.
+- **Was** our own garbage distance put every item on one side; now every item is parked when our own spot is unknown.
 - **Evidence** fable check A (missed bug 2), from code.
+
+#### G-07 | P1 | unit | GUARD | An item on no display while our item is placed is parked, and a placed item still gets its side
+- Status when built: GUARD (added with F-5).
+- **Given** `sideBySide`; our item on the primary bar at midX 1000; `com.example.stale` at x 4989 (right of every display); `com.example.normal` at midX 800 (700 from the edge).
+- **When** the sides are computed.
+- **Then** stale ∈ parked, normal ∈ left, right is empty.
+- **Catches:** the `barDisplay(item) != nil` test removed from `barSides` (stale would be classed right); a guard that parks every item. Fails on the unfixed code (stale was classed right).
 
 ### L — Allow-list (what stays on the bar)
 
@@ -366,32 +371,50 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   visible (700 < 860), not visible (parked).
 - **Evidence** `AX.swift:49-57`.
 
-#### V-02 | P1 | unit | XFAIL-S | Items on the bar of a display left of the primary are visible
-- Status when built: XFAIL-S.
+#### V-02 | P1 | unit | GUARD | Items on the bar of a display left of the primary are visible
+- Status when built: GUARD (fixed in F-5; was XFAIL-S).
 - **Given** `leftExt`; items at `(−200, 0)` and `(−260, 0)` (the left display's bar), one at `(2400, 0)`.
 - **When** visibility is computed.
 - **Then** all three are visible.
-- **Today** every x < 0 is "not visible" (`AX.swift:52-56`, self-declared "primary screen only"), so the icon bar lists
-  items that are on the bar and the cycle click opens the icon bar instead of hiding (`main.swift:369, 504-507`).
+- **Was** every x < 0 read "not visible" (primary-only notch limit), so the icon bar listed items that are on the bar; now each display's own notch / left edge is used.
 - **Evidence** S2; the field log has 40 lines with negative x, so this layout is in real use.
 
-#### V-03 | P1 | unit | XFAIL-S | The notch rule uses the notch of the display the item is on
-- Status when built: XFAIL-S.
+#### V-03 | P1 | unit | GUARD | The notch rule uses the notch of the display the item is on
+- Status when built: GUARD (fixed in F-5; was XFAIL-S).
 - **Given** `notchSecondary`; items on the built-in bar at `(3900, 458)` and `(3000, 458)`; one on the primary at `(300, 0)`.
 - **When** visibility is computed.
 - **Then** visible; not visible (3000 < 3420, left of that display's notch); visible (the primary has no notch).
-- **Today** the limit comes from the first screen only (`AX.swift:53`): 0 here, so the item left of the notch reads visible
-  and never shows up in the icon bar.
+- **Was** the limit came from the first screen only, so an item left of a secondary display's notch read visible; now the item's own display's notch is used.
 - **Evidence** S2, suspected from code.
 
-#### V-04 | P2 | unit | XFAIL-S | An item is "stacked under a neighbour" only against items on its own display's bar
-- Status when built: XFAIL-S.
+#### V-04 | P2 | unit | GUARD | An item is "stacked under a neighbour" only against items on its own display's bar
+- Status when built: GUARD (fixed in F-5; was XFAIL-S).
 - **Given** `stacked`; item A on the primary bar at `(1300, 0)`, item B on the upper display's bar at `(1310, −1440)`.
 - **When** visibility is computed.
 - **Then** both are visible.
-- **Today** all displays' items are sorted into one row by raw x (`AX.swift:49, 56`): A's midpoint 1315 is past B's
-  x 1310, so A reads not visible.
+- **Was** all displays' items were one row by raw x, so A read not visible; now the neighbour is tracked per display.
 - **Evidence** S2, suspected from code.
+
+#### V-05 | P2 | unit | GUARD | A notch display's items right of its notch stay visible when it is not the first screen
+- Status when built: GUARD (added with F-5).
+- **Given** `notchSecondary`; items on the built-in bar at `(3900, 458)` and `(3700, 458)` (right of the notch start 3420, not overlapping).
+- **When** visibility is computed.
+- **Then** both are visible.
+- **Catches:** the notch start compared against the display-local x (`f.minX − frame.minX`); mutation run, fails. Passes on the unfixed code (first screen has no notch), so it only guards the per-display rule.
+
+#### V-06 | P2 | unit | GUARD | An item on a bar by y but on no display by x is not visible
+- Status when built: GUARD (added with F-5).
+- **Given** `leftLow`; items at `(2700, 0)` (right of every display) and `(−715, 0)` (the left display by x, whose bar is at y 200).
+- **When** visibility is computed.
+- **Then** neither is visible.
+- **Catches:** the `barDisplay == nil → false` branch replaced by an `onBar(y)` gate with a fallback to display 0; mutation run, fails. Fails on the unfixed code ((2700, 0) read visible: any display's y counted).
+
+#### V-07 | P2 | unit | GUARD | The notch start is global whether macOS reports it global or screen-local
+- Status when built: GUARD (added with F-5; `notchStart` in `AX.swift`).
+- **Given** a display at frame (524, −982, 1512, 982): `auxiliaryTopRightArea` x 1374 (global, ends at the right edge) or 850 (local); a display at origin 0 with area x 850; no area.
+- **When** `notchStart` is asked.
+- **Then** 1374, 1374, 850, nil.
+- **Catches:** a containment rule (850 lies inside 524..<2036, gives 850 for the local case) and a missing offset branch; both mutations run, fail. The real coordinate space is unverified (no notch display at hand): manual check on a notch display that is not at x = 0.
 
 ### D — Display changes, wake and ⌘-drag (C3, C4)
 
@@ -582,6 +605,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   restriction held; (g) visible, neither.
 - **Then** yes for (a), (b), (e); no for (c), (d), (f), (g).
 - **Evidence** `main.swift:501-507`.
+
+#### X-07 | P2 | unit | GUARD | The icon capture crops only items on the primary display's bar
+- Status when built: GUARD (added with F-5).
+- **Given** `Icons.swift` as text (comment lines dropped).
+- **When** the test finds the `captureIcons` item filter line.
+- **Then** it contains `(-1..<10).contains($0.y)`; `HARNESS:` if the line is not found.
+- **Catches:** the old `$0.y < 10` filter (items on a display stacked above the primary would be cropped from the wrong strip); mutation run, fails. Fails on the unfixed code.
 
 ## 3. Harness
 

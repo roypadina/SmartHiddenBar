@@ -49,19 +49,20 @@ func extras() -> [Extra] {
     let all = per.flatMap { $0 }.sorted { $0.x > $1.x }
     // Hidden = left of the notch, or overlapping its right-hand neighbour past its midpoint (macOS stacks overflow items there),
     // or parked off the bar (macOS 27 moves items it hides — e.g. via an allow-list — to ≈(0, screen bottom)).
-    // ponytail: primary screen only; without a notch only x < 0 counts. Per-screen check if the notch screen isn't primary.
     var result = all
     let visible = barVisibility(all.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }, screens: BarScreen.current)
     for i in result.indices { result[i].isVisible = visible[i] }
     return result
 }
 
-/// Which items (AX frames sorted by x, largest first) count as on the bar: on some bar, right of the first screen's notch,
-/// and not stacked under the right-hand neighbour.
+/// Which items (AX frames sorted by x, largest first) count as on the bar: on a display's bar, right of that display's
+/// notch (or its left edge), and not stacked under the nearest item to its right on the same display.
 func barVisibility(_ frames: [CGRect], screens: [BarScreen]) -> [Bool] {
-    let minX = screens.first?.notchMinX ?? 0
-    return frames.indices.map { i in
-        onBar(frames[i].minY, screens: screens) && frames[i].minX >= minX && (i == 0 || frames[i].midX <= frames[i - 1].minX)
+    var rightNeighbour = [Int: CGFloat]()  // per display: minX of the last item seen (the nearest one to the right)
+    return frames.map { f in
+        guard let d = barDisplay(f.midX, f.minY, screens: screens) else { return false }
+        defer { rightNeighbour[d] = f.minX }
+        return f.minX >= (screens[d].notchMinX ?? screens[d].frame.minX) && f.midX <= (rightNeighbour[d] ?? .infinity)
     }
 }
 
@@ -76,7 +77,13 @@ func rect(_ e: AXUIElement) -> CGRect {
 struct BarScreen {
     var frame: CGRect
     var notchMinX: CGFloat?
-    static var current: [BarScreen] { NSScreen.screens.map { BarScreen(frame: $0.frame, notchMinX: $0.auxiliaryTopRightArea?.minX) } }
+    static var current: [BarScreen] { NSScreen.screens.map { BarScreen(frame: $0.frame, notchMinX: notchStart($0.auxiliaryTopRightArea, frame: $0.frame)) } }
+}
+
+/// Global x where the area right of the notch starts. auxiliaryTopRightArea's space is undocumented; the area ends at the
+/// screen's right edge, so a rect that does not reach frame.maxX is screen-local (Roy: manual check on a notch secondary).
+func notchStart(_ area: CGRect?, frame: CGRect) -> CGFloat? {
+    area.map { abs($0.maxX - frame.maxX) < 1 ? $0.minX : $0.minX + frame.minX }
 }
 
 /// AX y within a few points of some screen's top edge. ponytail: 10 pt slack, seen y = 0…2 on macOS 27.
@@ -86,14 +93,19 @@ func onBar(_ y: CGFloat, screens: [BarScreen]) -> Bool {
     return screens.contains { (-1..<10).contains(y - (h - $0.frame.maxY)) }
 }
 
+/// Index of the display whose menu bar holds AX (x, y); nil = none (parked, or a stale frame from an old arrangement).
+func barDisplay(_ x: CGFloat, _ y: CGFloat, screens: [BarScreen]) -> Int? {
+    let h = screens.first?.frame.maxY ?? 0
+    return screens.firstIndex { ($0.frame.minX..<$0.frame.maxX).contains(x) && (-1..<10).contains(y - (h - $0.frame.maxY)) }
+}
+
 /// Distance of AX x from the right edge of the display whose menu bar holds (x, y). Every display's bar is right-aligned
 /// with the same items, and our item reports the active display's bar while other apps may still report another one,
-/// so left/right of us is decided on this, not on raw x. No matching display (parked) = raw x mirrored, unused.
+/// so left/right of us is decided on this, not on raw x. No matching display = raw x mirrored: meaningless, callers
+/// check `barDisplay` first.
 func fromRight(_ x: CGFloat, _ y: CGFloat) -> CGFloat { fromRight(x, y, screens: BarScreen.current) }
 func fromRight(_ x: CGFloat, _ y: CGFloat, screens: [BarScreen]) -> CGFloat {
-    let h = screens.first?.frame.maxY ?? 0
-    let s = screens.first { ($0.frame.minX..<$0.frame.maxX).contains(x) && (-1..<10).contains(y - (h - $0.frame.maxY)) }
-    return (s?.frame.maxX ?? 0) - x
+    (barDisplay(x, y, screens: screens).map { screens[$0].frame.maxX } ?? 0) - x
 }
 
 /// Whether MenuBarAgent can show this app while an allow-list is active. It matches an allowed bundle id only for a copy

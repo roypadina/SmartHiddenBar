@@ -169,7 +169,7 @@ extension Lister {
     /// Our icon's window while macOS shows it (AX: on a menu bar, right of the notch); nil → a snoozed card just fades.
     var iconWindow: NSWindow? {
         guard let w = status.button?.window, let me = lastMe, onBar(me.minY) else { return nil }
-        return me.minX >= NSScreen.screens.first?.auxiliaryTopRightArea?.minX ?? 0 ? w : nil  // as extras(): primary screen only
+        return me.minX >= NSScreen.screens.first?.auxiliaryTopRightArea?.minX ?? 0 ? w : nil  // primary screen's notch only (extras() judges per display)
     }
 }
 
