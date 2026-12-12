@@ -29,16 +29,17 @@ enum HideStep { case skip, release, apply }
 enum OwnItem { case onBar, parked, notFound }
 
 /// The gate in front of an allow-list apply. `latched` = "do not retry" (`Lister.broken`: activation failed, or our item
-/// parked); `missing` = our item was not found and hiding is already released for it (`Lister.ownMissing`).
-func hideStep(disabled: Bool, wanted: Bool, latched: Bool, missing: Bool, ncOpen: Bool, own: OwnItem)
+/// parked while a list was held); `held` = an allow-list is active (`Lister.assertion != nil`); `missing` = our item was not found (or parked with none held) and hiding is already released for it (`Lister.ownMissing`).
+func hideStep(disabled: Bool, wanted: Bool, latched: Bool, missing: Bool, held: Bool, ncOpen: Bool, own: OwnItem)
     -> (step: HideStep, latched: Bool, missing: Bool) {
     guard !disabled, wanted, !latched, !ncOpen else { return (.skip, latched, missing) }
     switch own {
     case .onBar: return (.apply, latched, false)
-    // Parked = our allow-list (or macOS) hides us: release and wait for the user (PD-1 A), or a retry would loop.
-    case .parked: return (.release, true, false)
-    // Not found (lock screen, display sleep): release once, retry on every read until it is back (I5).
-    case .notFound: return (missing ? .skip : .release, latched, true)
+    // Parked while a list is held = our allow-list (or macOS) hides us: release and wait for the user (PD-1 A), or a retry would loop.
+    case .parked where held: return (.release, true, false)
+    // Not found (lock screen, display sleep), or parked with no list held (nothing of ours parks us; a transient re-layout):
+    // release once, retry on every read until it is back (I5).
+    case .parked, .notFound: return (missing ? .skip : .release, latched, true)
     }
 }
 

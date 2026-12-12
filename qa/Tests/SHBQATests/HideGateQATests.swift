@@ -2,9 +2,9 @@ import XCTest
 @testable import SHBCore
 
 final class HideGateQATests: QACase {
-    private func step(_ latched: Bool, _ own: OwnItem, missing: Bool = false, wanted: Bool = true)
+    private func step(_ latched: Bool, _ own: OwnItem, missing: Bool = false, wanted: Bool = true, held: Bool = false)
         -> (step: HideStep, latched: Bool, missing: Bool) {
-        hideStep(disabled: false, wanted: wanted, latched: latched, missing: missing, ncOpen: false, own: own)
+        hideStep(disabled: false, wanted: wanted, latched: latched, missing: missing, held: held, ncOpen: false, own: own)
     }
 
     func test_K01_hidingComesBackOnFirstReadThatFindsOurItem() {
@@ -49,7 +49,7 @@ final class HideGateQATests: QACase {
     }
 
     func test_K04_parkedOwnItemReleasesAndWaitsForUser() {
-        let r1 = step(false, .parked)
+        let r1 = step(false, .parked, held: true)
         XCTAssertEqual(r1.step, .release)
         let r2 = step(r1.latched, .onBar)
         XCTAssertEqual(r2.step, .skip)
@@ -73,7 +73,7 @@ final class HideGateQATests: QACase {
         let r1 = step(false, .notFound)
         XCTAssertEqual(r1.step, .release)
         XCTAssertTrue(r1.missing)
-        let r2 = step(r1.latched, .parked, missing: r1.missing)
+        let r2 = step(r1.latched, .parked, missing: r1.missing, held: true)
         XCTAssertEqual(r2.step, .release)
         XCTAssertTrue(r2.latched)
         XCTAssertFalse(r2.missing)
@@ -86,5 +86,13 @@ final class HideGateQATests: QACase {
         let r2 = step(r1.latched, .onBar, missing: r1.missing)
         XCTAssertEqual(r2.step, .apply)
         XCTAssertFalse(r2.missing)
+    }
+
+    func test_K10_parkedWithNoListHeldIsATransientLikeNotFound() {
+        let r1 = step(false, .parked)
+        XCTAssertEqual(r1.step, .release)
+        let r2 = step(r1.latched, .onBar, missing: r1.missing)
+        XCTAssertFalse(r1.latched)
+        XCTAssertEqual(r2.step, .apply)
     }
 }

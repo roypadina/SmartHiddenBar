@@ -87,7 +87,7 @@ step a no-op.
   never allowed, except while none of their processes has shown an item yet (it must be placed once to be seen).
 - I3. Left / right is decided by distance from the right edge of the display whose bar the item reports, never by raw x.
 - I4. If our own item is not on the bar, no allow-list is held (the user must never lose the only thing to click).
-- I5. A transient condition (lock screen, display sleep) must not need a user action to recover from. *(Broken today: C1.)*
+- I5. A transient condition (lock screen, display sleep, own item parked while no list is held) must not need a user action to recover from. *(Was broken: C1, F-1, F-8.)*
 - I6. Our own status item is read only on the main thread. *(Broken today: C2.)*
 - I7. A read is used only if our item was still during settle + walk.
 - I8. No test and no usage report carries another app's name, bundle id or path (test ids are `com.example.*`).
@@ -249,13 +249,13 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** each answers `skip` and the latch stays set.
 - **Evidence** `main.swift:43`: retrying a failing private API every 5 s would flash the bar. A fix for K-01 must keep this.
 
-#### K-04 | P1 | unit | DECISION | Our own item parked off the bar releases hiding and waits for the user
-- Status when built: DECISION (PD-1; the default equals today's behaviour, so no `knownBug`).
-- **Given** wanted, not latched.
+#### K-04 | P1 | unit | DECISION | Our own item parked off the bar while a list is held releases hiding and waits for the user
+- Status when built: DECISION (PD-1; the default equals today's behaviour, so no `knownBug`; narrowed to "list held" in F-8).
+- **Given** wanted, not latched, an allow-list held.
 - **When** read 1 lists our item parked; read 2 finds it on the bar (the release put it back).
 - **Then** read 1 answers `release`, read 2 answers `skip` (latched).
 - **Evidence** `HideRules.swift:34-44`. A parked own item means our own allow-list (or macOS) hides us: retrying would
-  loop release → apply → parked every poll. 5 further C1 episodes in the field log were "parked"; they stay latched under this default.
+  loop release → apply → parked every poll. The 5 field "parked" episodes had no list held and are K-10 (retry), not this case.
 
 #### K-05 | P1 | unit | GUARD | A click while latched retries hiding and does not flip shown / hidden
 - Status when built: GUARD.
@@ -279,10 +279,10 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** `skip`, latch still set (K-03's latch is not cleared by a not-found).
 - **Catches:** the `.notFound` case placed before the latch guard (it would answer `release`). Passes on the unfixed code, so it only guards the new gate.
 
-#### K-08 | P1 | unit | GUARD | Parked after a not-found read still latches
+#### K-08 | P1 | unit | GUARD | Parked (list held) after a not-found read still latches
 - Status when built: GUARD (F-1).
 - **Given** read 1 did not find our item (`release`, missing set).
-- **When** read 2 lists it parked.
+- **When** read 2 lists it parked with a list held.
 - **Then** `release`, latch set, missing cleared (PD-1 A holds).
 - **Catches:** `.parked` returning `skip` while `missing` (the user would get no release and no latch); also fails on a gate that never clears `missing` on parked.
 
@@ -292,6 +292,14 @@ bar", "parked" (listed, off the bar) or "not found".
 - **When** a read runs; then hiding is wanted and a read runs again.
 - **Then** first `skip`, missing still set; second `apply`, missing cleared.
 - **Catches:** `missing` cleared on the `.skip` guard path (state lost while hiding is off). Passes on the unfixed code, so it only guards the new gate.
+
+#### K-10 | P1 | unit | GUARD | Parked with no list held is a transient: hiding comes back on the next read that finds us on the bar
+- Status when built: XFAIL-C (added round 1, fable check B; fixed in F-8).
+- **Given** wanted, not latched, no allow-list held (a release just happened, e.g. after a screen change or wake).
+- **When** read 1 lists our item parked; read 2 finds it on the bar.
+- **Then** read 1 answers `release` with no latch; read 2 answers `apply`.
+- **Was** read 1 latched, read 2 answered `skip`: hiding stayed off until a click or the next screen change. F-8: `.parked` latches only while a list is held (`held` input); otherwise it is released once via `missing` and retried.
+- **Evidence** field log: all 5 "own item parked, released" episodes come within 1 s of a release, while no assertion was held; two stayed released 16 min and 2 h 25 min.
 
 ### T — Settled read and threading (C2, S1)
 
@@ -701,7 +709,7 @@ Rules for every extraction below (H2–H10):
 | H2 | `struct BarScreen { frame: CGRect; notchMinX: CGFloat? }`, `BarScreen.current` (from `NSScreen.screens`, primary first); `onBar(_ y:, screens:)`, `fromRight(_ x:, _ y:, screens:)` in `AX.swift` | `AX.swift:69-72, 77-81`; the existing two functions forward with `BarScreen.current` | same maths, screens as a value | — (GUARD only) |
 | H3 | `barSides(_ items: [(id: String, frame: CGRect)], me: CGRect, screens:) -> (right, left, parked: Set<String>)` | `Hiding.swift:144-150` | before F-5: parked if `!onBar(y)`, else right if the item's centre is nearer its display's right edge than our midX, else left (now: per display, frames on no display parked) | G-04: `com.example.stale` is in `left` |
 | H4 | `allowList(own: String, visible: Set<String>, always: Set<String>, unseen: Set<String>) -> [String]` | `Hiding.swift:172, 175` | own + the three system owners + (visible − always) + unseen, sorted | — |
-| H5 | `enum HideStep { skip, release, apply }`; `hideStep(disabled:, wanted:, latched:, missing:, ncOpen:, own: OwnItem) -> (step: HideStep, latched: Bool, missing: Bool)` with `OwnItem { onBar, parked, notFound }`; `clickToggle(hidden:, latched:) -> (hidden: Bool, latched: Bool)` | `Hiding.swift:136-143`; `main.swift:175` | latch + missing bit, see F-1 | K-01: (not latched, notFound) → (`release`, latched); (latched, onBar) → (`skip`, latched) |
+| H5 | `enum HideStep { skip, release, apply }`; `hideStep(disabled:, wanted:, latched:, missing:, held:, ncOpen:, own: OwnItem) -> (step: HideStep, latched: Bool, missing: Bool)` with `OwnItem { onBar, parked, notFound }`; `clickToggle(hidden:, latched:) -> (hidden: Bool, latched: Bool)` | `Hiding.swift:136-143`; `main.swift:175` | latch + missing bit, see F-1 | K-01: (not latched, notFound) → (`release`, latched); (latched, onBar) → (`skip`, latched) |
 | H6 | `barVisibility(_ frames: [CGRect], screens: [BarScreen]) -> [Bool]` (frames sorted by x, largest first) | the loop at `AX.swift:53-57` | before F-5: on bar, and x ≥ the **first** screen's `notchMinX ?? 0`, and midpoint ≤ the previous frame's x (now: per display) | V-02: false, false, true. V-03: true, true, true. V-04: A false |
 | H7 | `ownItemMoved(window: CGRect, lastMe: CGRect, screens:) -> Bool` (`window` = our status window's AppKit frame, `lastMe` = our AX frame of the last read) | the condition at `Hiding.swift:91` | before F-3: `abs(window.midX − lastMe.midX) > 1`, `screens` unused (now: distance from each one's own display edge; either on no display = moved) | D-02: true |
 | H8 | `struct ReapplyBurst`: `mutating event() -> (release: Bool, token: Int)`, `mutating due(_ token: Int) -> Bool` (read now?) | `Hiding.swift:47-50`: `stopHiding()` when `release`; the delayed block calls `refreshHide()` when `due(token)` | was: `release` always true, `due` always true (F-4: see H8b) | D-03: 6 releases, 6 reads |
@@ -721,7 +729,7 @@ Notes for the fix phase (not harness work):
 
 | PD | Question | Options | Recommended default (tests assert this) | Scenarios |
 |----|----------|---------|------------------------------------------|-----------|
-| PD-1 | Our own item is listed but parked off the bar. Retry hiding by itself? | A: no, release and wait for a click / screen change (today). B: retry on the next poll, like "not found". | A. Parked means an allow-list (or macOS) is hiding us; B would release and re-hide every 5 s. Only "not found" (lock screen, display sleep) retries by itself (K-01). | K-04 |
+| PD-1 | Our own item is listed but parked off the bar. Retry hiding by itself? | A: no, release and wait for a click / screen change (today). B: retry on the next poll, like "not found". | A, while a list is held. Parked then means our allow-list (or macOS) is hiding us; B would release and re-hide every 5 s. With no list held nothing of ours can park us: that is a transient and retries like "not found" (K-01, K-10; F-8). | K-04 |
 | PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. | T-03 |
 | PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
 | PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
