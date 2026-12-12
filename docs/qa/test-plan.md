@@ -854,16 +854,26 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** no `readGate.ask`; the "kept moving" guard (within its next 3 lines) calls `readDone()`; a `readDone()` follows the `inventoryChanged` post (end of the main block); no other early `return`. `HARNESS:` if a marker is missing.
 - **Catches:** a `readDone()` deleted from an exit (the gate leaks, no read ever runs again, F-1 / F-4 recovery stops), or an `ask` added inside (refused retry, gate never released); mutation run, fails.
 
-#### X-11 | P2 | unit | XFAIL-S | The Ko-fi card anchors on our icon on whichever display shows it
-- Status when built: XFAIL-S. Needs harness H13.
+#### X-11 | P2 | unit | GUARD | The Ko-fi card anchors on our icon on whichever display shows it
+- Status when built: XFAIL-S; GUARD since F-14. Needs harness H13.
 - Given: our item's AX frame `me` (22 × 24) from the last read.
 - When: `cardAnchored(me:screens:)` (H13) is asked for (a) `leftExt`, me at `(−200, 0)` (the left display's bar);
   (b) `notchSecondary`, me at `(3000, 458)` (behind the secondary display's notch, start 3420); (c) `single`, me at
   `(1100, 0)`; (d) `single`, me parked at `(0, 982)`; (e) me nil.
-- Then: (a) true, (b) false (both in `knownBug("X-11", "fable check B F-5")`); (c) true; (d), (e) false.
-- Today: `iconWindow` (`SupportPrompt.swift:170-173`) compares x with the first screen's notch only: (a) −200 < 0 gives
-  no anchor (the card just fades), (b) gives an anchor at a spot macOS does not show.
+- Then: (a) true, (b) false; (c) true; (d), (e) false.
+- Was: `iconWindow` (`SupportPrompt.swift:170-173`) compared x with the first screen's notch only: (a) −200 < 0 gave
+  no anchor (the card just faded), (b) gave an anchor at a spot macOS does not show.
 - Evidence: fable check B § F-5 (left open); review of F-5, should 1 (reuse the per-display `barVisibility`).
+
+#### X-13 | P2 | unit | GUARD | The Ko-fi card judges our icon against the notch of the display it is on
+- Status when built: GUARD (F-14).
+- Given: `stacked` (a display above the primary, no notch) and `notchSecondary`; our item's AX frame `me` (22 × 24).
+- When: `cardAnchored` is asked for (a) `stacked`, me `(100, −1440)` (the stacked display's bar, x left of the primary's
+  notch start 860); (b) `stacked`, me `(100, 0)` (primary bar, behind its notch); (c) `notchSecondary`, me `(3500, 458)`
+  (right of the secondary's notch start 3420).
+- Then: (a) true, (b) false, (c) true.
+- Catches: a fix that keeps the primary's notch for every display ((a) false; X-11 (a) cannot see it, its x is
+  negative), drops the notch ((b) true), or never anchors on a secondary display ((c) false).
 
 #### X-12 | P2 | unit | GUARD | The hide gate's "missing" and "list held" inputs are wired to the app's state
 - Status when built: GUARD.
@@ -921,7 +931,7 @@ U-02, U-03 and X-12 are source guards on `appSource(…)` (H1).
 | # | Piece | Replaces | Shape | Today's answer for the XFAIL input |
 |---|---|---|---|---|
 | H12 | `clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool` in `HideRules.swift` (AppKit coordinates; `own` = our status window's frame, read on main) | nothing yet: a new decision (wired by F-10) | was a stub (`true` for every point); now not inside our window frame inset by 1 pt vertically | T-08 (a)–(c): was true |
-| H13 | `cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool` in `HideRules.swift` | the condition in `iconWindow` (`SupportPrompt.swift:171-172`), which calls it with `lastMe` and `BarScreen.current` | today: `me` on a bar by `onBar(me.minY, screens:)` and `me.minX ≥ screens.first?.notchMinX ?? 0` | X-11 (a): false; (b): true |
+| H13 | `cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool` in `HideRules.swift` | the condition in `iconWindow` (`SupportPrompt.swift:171-172`), which calls it with `lastMe` and `BarScreen.current` | was: `me` on a bar by `onBar(me.minY, screens:)` and `me.minX ≥ screens.first?.notchMinX ?? 0`; now `barVisibility([me], …)[0]` (F-14) | X-11 (a): false; (b): true |
 | H14 | `staleCopies(me: String, resolved: String?, copies: [String]) -> [String]` in `HideRules.swift` (paths already resolved) | the `if ls != me, me.hasPrefix("/Applications/")` test and the `where` filter in `checkLocation` (`main.swift:153-154`), which loops over its result | `resolved != me && me` in `/Applications/` → `copies` minus `me`; else [] | — (GUARD) |
 | H15 | `unseenBundles(_:seen:hadItem: Set<String> = [])` in `AX.swift` | its signature; the caller (`unseenNow`) passes `Lister.hadItem` since F-12 | was: `hadItem` unused; now only `com.apple.*` ids in `hadItem` join the candidates | N-04: `com.apple.example.menu` not in the result |
 
@@ -967,3 +977,4 @@ Totals (round 2): 76 scenarios. Built: 75 (all but T-04; B6 included). B6: 12 (X
 Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-08, T-09, T-10 are GUARD since F-10; N-04 since F-12.
 Round 2 fixes (run I): F-11 adds D-19 (GUARD); D-15, D-16 are GUARD since F-11. Totals: 81 scenarios once F-13 (U-03) and F-14 (X-13) land.
 Round 2 fixes (run I, F-13): U-02 is GUARD since F-13; adds U-03 (GUARD).
+Round 2 fixes (run I, F-14): X-11 is GUARD since F-14; adds X-13 (GUARD). Totals: 81 scenarios (D-19, U-03, X-13 added in run I).

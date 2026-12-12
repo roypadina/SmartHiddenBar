@@ -64,12 +64,21 @@ final class ClickQATests: QACase {
         let d = cardAnchored(me: sizeOf(0, 982), screens: Screens.single)
         let e = cardAnchored(me: nil, screens: Screens.single)
         evidence("then-anchored.txt", "a leftExt (-200,0): \(a)\nb notchSecondary (3000,458): \(b)\nc single (1100,0): \(c)\nd single parked (0,982): \(d)\ne nil: \(e)")
-        knownBug("X-11", "fable check B F-5") {
-            XCTAssertTrue(a, "left display's bar")
-            XCTAssertFalse(b, "behind the secondary display's notch")
-        }
+        XCTAssertTrue(a, "left display's bar")
+        XCTAssertFalse(b, "behind the secondary display's notch")
         XCTAssertTrue(c)
         XCTAssertFalse(d)
         XCTAssertFalse(e)
+    }
+
+    func test_X13_kofiCardJudgesOurIconAgainstTheNotchOfTheDisplayItIsOn() {
+        let f = { (x: CGFloat, y: CGFloat) in CGRect(x: x, y: y, width: 22, height: 24) }
+        let a = cardAnchored(me: f(100, -1440), screens: Screens.stacked)
+        let b = cardAnchored(me: f(100, 0), screens: Screens.stacked)
+        let c = cardAnchored(me: f(3500, 458), screens: Screens.notchSecondary)
+        evidence("then-anchored.txt", "a stacked display's bar (100,-1440): \(a)\nb stacked, primary bar behind its notch (100,0): \(b)\nc notchSecondary right of its notch (3500,458): \(c)")
+        XCTAssertTrue(a, "the stacked display has no notch: x 100 is on its bar")
+        XCTAssertFalse(b, "behind the primary's notch (start 860)")
+        XCTAssertTrue(c, "right of the secondary display's notch (start 3420)")
     }
 }

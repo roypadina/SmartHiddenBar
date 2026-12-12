@@ -144,10 +144,9 @@ func mayRetakeFront(done: Bool, elapsed: TimeInterval, sinceInput: TimeInterval,
 /// hit test cannot land on our own item. 1 pt of vertical slack: a pointer on the screen's top row reports y = frame.maxY.
 func clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool { !(own?.insetBy(dx: 0, dy: -1).contains(p) ?? false) }
 
-/// The Ko-fi card anchors on our icon only while macOS shows it: AX frame `me` on a bar, right of the first display's notch.
+/// The Ko-fi card anchors on our icon only while macOS shows it: AX frame `me` visible on its own display's bar (`barVisibility`).
 func cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool {
-    guard let me, onBar(me.minY, screens: screens) else { return false }
-    return me.minX >= screens.first?.notchMinX ?? 0
+    me.map { barVisibility([$0], screens: screens)[0] } ?? false
 }
 
 /// Other registered copies of our bundle (paths already symlink-resolved) to unregister from LaunchServices: only when
