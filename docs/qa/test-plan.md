@@ -673,11 +673,11 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Catches: a `<= 15` boundary (one more release / hold-off at 15.0) and a cap measured from the last event instead of
   the first (would still settle at 15.0). Mutation-checked in the F-11 run.
 
-#### D-17 | P2 | unit | GUARD | A new burst starts its own 15 s cap
+#### D-17 | P2 | unit | GUARD | A burst after 8 s or more of quiet starts its own 15 s cap
 - Status when built: GUARD.
 - Given: a fresh `ReapplyBurst`; events every 2 s from t = 0 to 20, then quiet.
 - When: an event at t = 30 (10 s gap), then `settling(at: 31)`.
-- Then: the t = 30 event answers release = yes, and 31 → settling (the new burst's hold-off runs).
+- Then: the t = 30 event answers release = yes, and 31 → settling (the new chain's hold-off runs).
 - Catches: a burst start that is set once and never reset (31 − 0 ≥ 15 would read "not settling"). Passes on today's
   code (no cap), so it only guards the PD-5 change.
 
@@ -940,7 +940,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Status when built: GUARD.
 - Given: `Hiding.swift` read as text.
 - When: the test looks at the `func applyHide` body.
-- Then: the `hideStep(` call (comment stripped) passes `missing: ownMissing` and `held: assertion != nil && !burst.recent(at:` (F-15), and a later line stores
+- Then: the `hideStep(` call (comment stripped) passes `missing: ownMissing` and `held: assertion != nil && !burst.recent(at: ProcessInfo.processInfo.systemUptime)` (F-15), and a later line stores
   `ownMissing = gate.missing`. `HARNESS:` if `hideStep(` is not found.
 - Catches: the store line deleted (a not-found own item would release and log on every 5 s poll again: about 17 000 lines
   a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app), or the `!burst.recent(at:` part dropped (K-12 and K-13 pass on the pure code alone).
