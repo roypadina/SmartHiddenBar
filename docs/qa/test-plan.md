@@ -165,6 +165,24 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
   and returns `0 − x` = 700 for its centre (`AX.swift:79-80`), which is > 400: classed left and denied.
 - **Evidence** suspected from code; the field log has lines with our item or a denied item at negative x.
 
+#### G-05 | P1 | unit | DEFERRED | An on-bar item whose x is right of every display is not classed "right of us"
+- Status when built: XFAIL-S (added round 1, fable check A).
+- **Given** `sideBySide`; our item on the primary bar at midX 2160; `com.example.ghost` reports an on-bar y and an x
+  right of every display (a stale frame from an old arrangement); `com.example.ghost` is in `denied`.
+- **When** the sides are computed.
+- **Then** `com.example.ghost` is in neither `right` nor `left` (fail safe: an item we cannot place changes nothing).
+- **Today** `fromRight` returns `0 − x` (negative), which is < ours: classed right, so `nextDenied` removes it from
+  `denied` and a hidden app is shown until the next poll (`AX.swift` `fromRight` no-match fallback).
+- **Evidence** fable check A (missed bug 2), from code; no field data.
+
+#### G-06 | P1 | unit | DEFERRED | When our own frame matches no display, no item is classed left or right
+- Status when built: XFAIL-S (added round 1, fable check A).
+- **Given** `sideBySide`; our own frame on an on-bar y but an x on no display; two items on the primary bar.
+- **When** the sides are computed.
+- **Then** `right` and `left` are both empty (the split is unknown; parked items stay parked).
+- **Today** our distance is `0 − x`, so every item lands on one side.
+- **Evidence** fable check A (missed bug 2), from code.
+
 ### L — Allow-list (what stays on the bar)
 
 #### L-01 | P0 | unit | GUARD | Our own id and the system owners are on every allow-list
@@ -242,6 +260,14 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** hidden is still true and the latch is clear. Not latched: the same click flips hidden to false.
 - **Evidence** `main.swift:173-178`.
 
+#### K-06 | P1 | unit | DEFERRED | While our own item stays missing, hiding is released once, not on every poll
+- Status when built: GUARD (added round 1, fable check A).
+- **Given** wanted, not latched, our item on the bar and a list held.
+- **When** 10 reads in a row do not find our item.
+- **Then** exactly 1 of them answers `release` (log line + icon redraw happen once per transition).
+- **Evidence** fable check A: a K-01 fix without this logs and redraws every 5 s while the screen is locked
+  (~17 000 lines a day). Today the latch makes it 1.
+
 ### T — Settled read and threading (C2, S1)
 
 Every T test calls `settledRead` the way the app does: from a background queue, while the test's main thread waits on
@@ -278,6 +304,16 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **Today** (a) returns the walk: `sameSpot` accepts `≤ 1` (`AX.swift:150`).
 - **Evidence** S1: 21 denied-then-allowed pairs within 120 s in the field log, 9 of them with our item 1–2 pt away from
   its previous x and no app appearing or leaving.
+
+#### T-05 | P1 | unit | DEFERRED | Bar reads never overlap; a read asked for while one runs is folded into one follow-up
+- Status when built: XFAIL-S (added round 1, fable check A). Needs harness H11.
+- **Given** a `ReadGate` (H11); read 1 started and not finished.
+- **When** three more reads are asked for, then read 1 finishes.
+- **Then** none of the three starts while read 1 runs; exactly one follow-up read starts after read 1 finishes.
+- **Today** every caller (5 s poll, each re-apply, each activation's re-read, app launches) starts its own
+  `settledRead` (`Hiding.swift:103-131`); results land in finish order, so an older read can overwrite `last`; each
+  read adds ~50 off-main own-frame calls a second (T-01 exposure).
+- **Evidence** fable check A (missed bug 1): the crash report shows 4 threads inside `settledRead` at once.
 
 #### T-04 | P0 | live | DEFERRED | Display changes never crash the app (manual soak)
 - Status when built: stays DEFERRED (manual, never in `qa.sh`).
@@ -358,19 +394,39 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** C4: 770 re-apply lines in 264 bursts in the field log, 116 bursts of 3 or more, at most 9.
   The gaps here are ≤ 0.7 s, so the test holds for any window of PD-3.
 
-#### D-04 | P2 | unit | GUARD | A single screen change releases at once and re-reads 1 s later
+#### D-04 | P2 | unit | DECISION | A single screen change releases at once and re-reads once the burst window has passed
 - Status when built: GUARD.
 - **Given** a fresh `ReapplyBurst`.
 - **When** one event, then its due read.
-- **Then** release = yes, read = yes.
-- **Evidence** `Hiding.swift:40-49`: a display change can leave MenuBarAgent with a stale layout.
+- **Then** release = yes, read = yes (due 3 s after the event under PD-3 B; 1 s today).
+- **Evidence** `Hiding.swift:40-49`: a display change can leave MenuBarAgent with a stale layout. Round 1: was GUARD
+  with a 1 s read; PD-3 B moves the read, so the test passes the event time and asks `due` at 3 s.
 
-#### D-05 | P2 | unit | DECISION | Two screen changes more than the settle time apart are two full cycles
+#### D-05 | P2 | unit | DECISION | Two screen changes more than the burst window apart are two full cycles
 - Status when built: DECISION (PD-3; the default equals today's behaviour for this input, so no `knownBug`).
 - **Given** a fresh `ReapplyBurst`.
-- **When** event, its due read, then (2 s after the first) event, its due read.
+- **When** event at t = 0, its due read, then an event at t = 4 s, its due read.
 - **Then** 2 releases, 2 reads.
-- **Evidence** PD-3: the burst window is the existing 1 s settle, counted from the last event.
+- **Evidence** PD-3 B: one burst = events less than 3 s apart. Round 1: the H8 stub took no time, so the old version
+  (2 s apart) could not tell a burst from two cycles; `ReapplyBurst.event` now takes the event time.
+
+#### D-06 | P2 | unit | DEFERRED | Screen-change events 1–3 s apart are one burst: one trailing read
+- Status when built: XFAIL-C (added round 1, fable check A).
+- **Given** a `ReapplyBurst`; events at t = 0, 1.6, 3.8 s (gaps 1.6 and 2.2 s).
+- **When** the app asks "read now?" at every scheduled due time.
+- **Then** exactly 1 read, at or after 3.8 + 3 s; none earlier.
+- **Today** 3 reads, 1 s after each event (`Hiding.swift:42-49`); the read at 1 s activates ~0.6 s later and the next
+  event releases it again.
+- **Evidence** C4; fable check A over the field log: 235 of 506 re-apply gaps under 3 s are 1–3 s; 91 releases threw
+  away an activation ≤ 3 s old. PD-3 B.
+
+#### D-07 | P2 | unit | DEFERRED | Every screen-change event while a restriction is held releases it
+- Status when built: GUARD (added round 1, fable check A).
+- **Given** a `ReapplyBurst`; an event at t = 0; an allow-list is activated at t = 0.8 (the 5 s poll or an app launch).
+- **When** a second event arrives at t = 1.2 with a restriction held.
+- **Then** that event answers release = yes: a list activated in mid-burst is never kept against a stale layout.
+- **Evidence** fable check A: "release at the first event only" would leave a mid-burst list in place and the trailing
+  read finds `allow == allowed` and returns (`Hiding.swift:184`). Today every event releases.
 
 ### N — New, relaunched and re-created items (S3, S4)
 
@@ -383,12 +439,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   [`com.example.a`, `com.example.b`]. Call 3: nothing new. `com.apple.*` never appears in either.
 - **Evidence** 1.8.2 (`Hiding.swift:64-74`), no check until now.
 
-#### N-02 | P2 | unit | DECISION | A process whose item has left the bar's list is treated as unseen again
-- Status when built: DECISION (PD-4; differs from today → `knownBug("N-02", "PD-4 open")`).
+#### N-02 | P2 | unit | DECISION | A process whose item has left the bar's list for one read stays seen
+- Status when built: DECISION (PD-4 default A since round 1: equals today, no `knownBug`).
 - **Given** seen pids {10}; pid 10 (`com.example.toggler`, in `/Applications`) is alive; a read that found our own item
   on the bar lists no item for pid 10.
 - **When** `nextSeen` (H10) runs, then `unseenBundles` with its result.
-- **Then** pid 10 is no longer seen and `com.example.toggler` is in the unseen set (so a re-created item is placed).
+- **Then** (PD-4 A) pid 10 is still seen and `com.example.toggler` is not in the unseen set: one itemless read is not
+  proof the item is gone.
 - **Today** a pid stays seen until it exits (`Hiding.swift:122-123`); an item it re-creates while its bundle is off the
   list is never placed and never listed (`AX.swift:100-104`).
 - **Evidence** S3, suspected from code; no field data.
@@ -533,14 +590,17 @@ Notes for the fix phase (not harness work):
   rule off-main).
 - A K-01 fix must keep K-02, K-03 and K-04 green, and should not write one log line per poll while the screen is locked.
 
+| H11 | `struct ReadGate { mutating func ask() -> Bool; mutating func finished() -> Bool }` (`ask` = start a read now?; `finished` = start one follow-up now?) | `readAndHide` entry and its completion (`Hiding.swift`) | today: `ask` always true, `finished` always false | T-05: 4 reads start |
+| H8b | `ReapplyBurst.event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int)`, `due(_ token:, at:) -> Bool` | H8 | today: release always true, due always true (the call site keeps its 1 s delay) | D-06: 3 reads |
+
 ## 4. Product decisions
 
 | PD | Question | Options | Recommended default (tests assert this) | Scenarios |
 |----|----------|---------|------------------------------------------|-----------|
 | PD-1 | Our own item is listed but parked off the bar. Retry hiding by itself? | A: no, release and wait for a click / screen change (today). B: retry on the next poll, like "not found". | A. Parked means an allow-list (or macOS) is hiding us; B would release and re-hide every 5 s. Only "not found" (lock screen, display sleep) retries by itself (K-01). | K-04 |
 | PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. | T-03 |
-| PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | A. No new constant, no extra delay for a single event, and 1 s gaps already cover the bulk of the bursts. | D-05 (D-03 holds for A and B) |
-| PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | B, shipped only after a live probe confirms the loss and that B causes no flash after unlock. No field data for the loss; N-03 guards the lock-screen case. If the probe cannot be done, pick A and retire N-02. | N-02 |
+| PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
+| PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
 
 ## 5. Batches
 
@@ -555,4 +615,5 @@ B2–B4 changes each built ID's header from `DEFERRED` to its "Status when built
 | B4 (9) | N-01, N-02, N-03, HK-01, HK-02, U-01, X-03, X-04, X-06 | H9, H10 | `HideRules.swift`, `Shortcuts.swift`, `Hiding.swift`, `main.swift`, `Settings.swift`; `NewAppsQATests.swift`, `ShortcutQATests.swift`, `SourceGuardQATests.swift`, `ClickQATests.swift` |
 | Not scheduled (4) | T-04 (manual), N-04, U-02, X-05 | — | — |
 
+Round 1 amendment (fable check A): + D-06, D-07, G-05, G-06, K-06, T-05 (batch B5); PD-3 → B, PD-4 → A; D-04 GUARD → DECISION.
 Totals: 39 scenarios. Scheduled: 35 (GUARD 23, XFAIL-C 4, XFAIL-S 4, DECISION 4). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).
