@@ -72,4 +72,17 @@ final class SourceGuardQATests: QACase {
         XCTAssertTrue(apply[(a + 1)...].contains { $0.contains("burst.settling(") }, "applyHide must hold off on burst.settling( after case .apply")
         XCTAssertTrue(re.contains { $0.contains(".now() + 3") }, "reapply must read 3 s after the event")
     }
+
+    func test_X10_readAndHideExitsReleaseTheReadGate() {
+        let src = appSource("Hiding.swift")
+        guard let i = src.firstIndex(where: { $0.contains("func readAndHide") }) else { XCTFail("HARNESS: readAndHide not found"); return }
+        let body = [src[i]] + src[(i + 1)...].prefix { !$0.contains("func ") }
+        XCTAssertFalse(body.contains { $0.contains("readGate.ask") }, "readAndHide must never ask the gate: the retry would be refused")
+        guard let k = body.firstIndex(where: { $0.contains("kept moving") }),
+              let n = body.firstIndex(where: { $0.contains("inventoryChanged") }) else { XCTFail("HARNESS: exit markers not found"); return }
+        XCTAssertTrue(body[k].contains("readDone()"), "the retry closure's last-try exit must call readDone()")
+        XCTAssertTrue(body[(n + 1)...].contains { $0.contains("readDone()") }, "the main block must call readDone() after its last statement")
+        XCTAssertFalse(body[1...].contains { $0.contains("return") && !$0.contains("readDone()") && !$0.contains("return DispatchQueue.main.asyncAfter") },
+                       "no other early return in readAndHide")
+    }
 }

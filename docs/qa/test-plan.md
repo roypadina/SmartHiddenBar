@@ -685,6 +685,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** `applyHide` has `burst.settling(` on a line after `case .apply`; `reapply` has `.now() + 3`. `HARNESS:` if a marker is missing.
 - **Catches:** the guard line deleted, or the delay back at `.now() + 1` (trailing read held off, only the poll recovers); mutation run, fails.
 
+#### X-10 | P1 | unit | GUARD | Every exit of readAndHide releases the read gate; it never asks the gate
+- Status when built: GUARD (added with fable check B on F-7).
+- **Given** `Hiding.swift` read as text.
+- **When** the test looks at the `readAndHide` body.
+- **Then** no `readGate.ask`; the "kept moving" exit calls `readDone()`; a `readDone()` follows the `inventoryChanged` post (end of the main block); no other early `return`. `HARNESS:` if a marker is missing.
+- **Catches:** a `readDone()` deleted from an exit (the gate leaks, no read ever runs again, F-1 / F-4 recovery stops), or an `ask` added inside (refused retry, gate never released); mutation run, fails.
+
 ## 3. Harness
 
 Already there: `qa/` (SwiftPM package; `SHBCore` = links to the app's pure root files; tests in
