@@ -95,4 +95,16 @@ final class HideGateQATests: QACase {
         XCTAssertFalse(r1.latched)
         XCTAssertEqual(r2.step, .apply)
     }
+
+    func test_K11_parkedWithNoListHeldReleasesOnceNotEveryPoll() {
+        var latched = false, missing = false, releases = 0
+        for _ in 0..<10 {
+            let r = step(latched, .parked, missing: missing)
+            if r.step == .release { releases += 1 }
+            latched = r.latched; missing = r.missing
+        }
+        XCTAssertEqual(releases, 1)
+        XCTAssertFalse(latched)
+        XCTAssertEqual(step(latched, .onBar, missing: missing).step, .apply)
+    }
 }

@@ -80,7 +80,7 @@ final class SourceGuardQATests: QACase {
         XCTAssertFalse(body.contains { $0.contains("readGate.ask") }, "readAndHide must never ask the gate: the retry would be refused")
         guard let k = body.firstIndex(where: { $0.contains("kept moving") }),
               let n = body.firstIndex(where: { $0.contains("inventoryChanged") }) else { XCTFail("HARNESS: exit markers not found"); return }
-        XCTAssertTrue(body[k].contains("readDone()"), "the retry closure's last-try exit must call readDone()")
+        XCTAssertTrue(body[k...].prefix(3).contains { $0.contains("readDone()") }, "the retry closure's last-try exit must call readDone()")
         XCTAssertTrue(body[(n + 1)...].contains { $0.contains("readDone()") }, "the main block must call readDone() after its last statement")
         XCTAssertFalse(body[1...].contains { $0.contains("return") && !$0.contains("readDone()") && !$0.contains("return DispatchQueue.main.asyncAfter") },
                        "no other early return in readAndHide")

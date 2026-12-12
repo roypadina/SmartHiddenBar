@@ -239,7 +239,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Given** wanted, not latched.
 - **When** a read does not find our item; then a second read does not find it either.
 - **Then** the first answers `release`; the second never answers `apply`.
-- **Evidence** `HideRules.swift:34-44` (a missing own item releases once rather than leave nothing to click); the nil own frame reaches this
+- **Evidence** `HideRules.swift:33-45` (a missing own item releases once rather than leave nothing to click); the nil own frame reaches this
   step by design (`tests/main.swift:36`). Invariant I4.
 
 #### K-03 | P1 | unit | GUARD | A failed activation is not retried by the poll
@@ -254,7 +254,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Given** wanted, not latched, an allow-list held.
 - **When** read 1 lists our item parked; read 2 finds it on the bar (the release put it back).
 - **Then** read 1 answers `release`, read 2 answers `skip` (latched).
-- **Evidence** `HideRules.swift:34-44`. A parked own item means our own allow-list (or macOS) hides us: retrying would
+- **Evidence** `HideRules.swift:33-45`. A parked own item means our own allow-list (or macOS) hides us: retrying would
   loop release → apply → parked every poll. The 5 field "parked" episodes had no list held and are K-10 (retry), not this case.
 
 #### K-05 | P1 | unit | GUARD | A click while latched retries hiding and does not flip shown / hidden
@@ -284,6 +284,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Given** read 1 did not find our item (`release`, missing set).
 - **When** read 2 lists it parked with a list held.
 - **Then** `release`, latch set, missing cleared (PD-1 A holds).
+- Note: `missing` and `held` cannot both be true in the app (a release clears the assertion); this guards case order in the pure gate only.
 - **Catches:** `.parked` returning `skip` while `missing` (the user would get no release and no latch); also fails on a gate that never clears `missing` on parked.
 
 #### K-09 | P2 | unit | GUARD | A missing own item while hiding is not wanted changes nothing
@@ -300,6 +301,13 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** read 1 answers `release` with no latch; read 2 answers `apply`.
 - **Was** read 1 latched, read 2 answered `skip`: hiding stayed off until a click or the next screen change. F-8: `.parked` latches only while a list is held (`held` input); otherwise it is released once via `missing` and retried.
 - **Evidence** field log: all 5 "own item parked, released" episodes come within 1 s of a release, while no assertion was held; two stayed released 16 min and 2 h 25 min.
+
+#### K-11 | P1 | unit | GUARD | Parked with no list held, read after read, releases once and stays quiet
+- Status when built: GUARD (F-8 review).
+- **Given** wanted, not latched, no list held.
+- **When** 10 reads in a row list our item parked; then one read finds it on the bar.
+- **Then** exactly 1 `release`, latch stays clear; the on-bar read answers `apply`.
+- **Catches:** mutation `.parked` (not held) returning `(.release, latched, true)`: it releases and redraws every poll while macOS keeps us parked (K-06 problem); K-10 passes that mutant, this fails it.
 
 ### T — Settled read and threading (C2, S1)
 
@@ -689,7 +697,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Status when built: GUARD (added with fable check B on F-7).
 - **Given** `Hiding.swift` read as text.
 - **When** the test looks at the `readAndHide` body.
-- **Then** no `readGate.ask`; the "kept moving" exit calls `readDone()`; a `readDone()` follows the `inventoryChanged` post (end of the main block); no other early `return`. `HARNESS:` if a marker is missing.
+- **Then** no `readGate.ask`; the "kept moving" guard (within its next 3 lines) calls `readDone()`; a `readDone()` follows the `inventoryChanged` post (end of the main block); no other early `return`. `HARNESS:` if a marker is missing.
 - **Catches:** a `readDone()` deleted from an exit (the gate leaks, no read ever runs again, F-1 / F-4 recovery stops), or an `ask` added inside (refused retry, gate never released); mutation run, fails.
 
 ## 3. Harness
@@ -736,7 +744,7 @@ Notes for the fix phase (not harness work):
 
 | PD | Question | Options | Recommended default (tests assert this) | Scenarios |
 |----|----------|---------|------------------------------------------|-----------|
-| PD-1 | Our own item is listed but parked off the bar. Retry hiding by itself? | A: no, release and wait for a click / screen change (today). B: retry on the next poll, like "not found". | A, while a list is held. Parked then means our allow-list (or macOS) is hiding us; B would release and re-hide every 5 s. With no list held nothing of ours can park us: that is a transient and retries like "not found" (K-01, K-10; F-8). | K-04 |
+| PD-1 | Our own item is listed but parked off the bar. Retry hiding by itself? | A: no, release and wait for a click / screen change (today). B: retry on the next poll, like "not found". | A, while a list is held. Parked then means our allow-list (or macOS) is hiding us; B would release and re-hide every 5 s. With no list held nothing of ours can park us: that is a transient and retries like "not found" (if macOS itself keeps us parked, hiding stays released quietly until we are back on the bar; no warning icon) (K-01, K-10; F-8). | K-04 |
 | PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. | T-03 |
 | PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
 | PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
