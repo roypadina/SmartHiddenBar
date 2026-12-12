@@ -23,6 +23,12 @@ func offMain(_ case_: XCTestCase, _ body: @escaping @Sendable () -> Void) {
 enum Screens {
     static let single = [BarScreen(frame: CGRect(x: 0, y: 0, width: 1512, height: 982), notchMinX: 860)]
     static let sideBySide = single + [BarScreen(frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440), notchMinX: nil)]
+    static let leftExt = [BarScreen(frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), notchMinX: nil),
+                          BarScreen(frame: CGRect(x: -2560, y: 0, width: 2560, height: 1440), notchMinX: nil)]
+    static let leftLow = [BarScreen(frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), notchMinX: nil),
+                          BarScreen(frame: CGRect(x: -2560, y: -200, width: 2560, height: 1440), notchMinX: nil)]
+    static let notchSecondary = [BarScreen(frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), notchMinX: nil),
+                                 BarScreen(frame: CGRect(x: 2560, y: 0, width: 1512, height: 982), notchMinX: 3420)]
     static let stacked = single + [BarScreen(frame: CGRect(x: -524, y: 982, width: 2560, height: 1440), notchMinX: nil)]
 }
 

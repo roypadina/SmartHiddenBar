@@ -40,3 +40,13 @@ func hideStep(disabled: Bool, wanted: Bool, latched: Bool, ncOpen: Bool, own: Ow
 func clickToggle(hidden: Bool, latched: Bool) -> (hidden: Bool, latched: Bool) {
     latched ? (hidden, false) : (!hidden, latched)
 }
+
+/// Our status window (AppKit frame) moved since the last read (`lastMe`, AX frame): the cached left/right split is for the old spot.
+func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool { abs(window.midX - lastMe.midX) > 1 }
+
+/// Screen-change / wake events: whether to release the bar now, and whether a delayed read is still due.
+struct ReapplyBurst {
+    private var count = 0
+    mutating func event() -> (release: Bool, token: Int) { count += 1; return (true, count) }
+    mutating func due(_ token: Int) -> Bool { true }
+}

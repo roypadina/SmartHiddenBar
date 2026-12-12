@@ -44,8 +44,9 @@ extension Lister {
         updateIcon()  // UI state only: the warning triangle goes with `broken`
         guard hidden || !alwaysHidden.isEmpty else { return }
         log("hide: re-applying after screen change / wake")
-        stopHiding()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.refreshHide() }
+        let ev = burst.event()
+        if ev.release { stopHiding() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if self.burst.due(ev.token) { self.refreshHide() } }
     }
 
     func stopHiding() {
@@ -88,8 +89,8 @@ extension Lister {
     /// ponytail: an always-hidden bundle denied earlier this launch makes every hide take the fresh read (+~100 ms).
     func hideNow() {
         let fromMemory = last.contains { !onBar($0.y) && denied.contains($0.app.bundleIdentifier ?? "") }
-        if let m = lastMe, let x = status.button?.window?.frame.midX, abs(x - m.midX) > 1 {
-            log("hide: own item moved \(Int(m.midX)) → \(Int(x)) since the last read, cache skipped")
+        if let m = lastMe, let w = status.button?.window?.frame, ownItemMoved(window: w, lastMe: m, screens: BarScreen.current) {
+            log("hide: own item moved \(Int(m.midX)) → \(Int(w.midX)) since the last read, cache skipped")
         } else if !last.isEmpty, !fromMemory {
             applyHide(last, lastMe)
         }

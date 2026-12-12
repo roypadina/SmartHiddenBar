@@ -32,4 +32,11 @@ final class BarGeometryQATests: QACase {
         XCTAssertEqual(s.left, ["com.example.b", "com.example.d", "com.example.split"])
         XCTAssertEqual(s.parked, ["com.example.p"])
     }
+
+    func test_G04_itemMatchingNoDisplayIsNotClassedLeft() {
+        let me = CGRect(x: 2145, y: 0, width: 30, height: 24)  // midX 2160, 400 from the primary's edge
+        let stale = CGRect(x: -715, y: 0, width: 30, height: 24)  // y of the primary bar, x on the left display (bar at y 200)
+        let s = barSides([("com.example.stale", stale)], me: me, screens: Screens.leftLow)
+        knownBug("G-04", "suspected AX.swift fromRight no-match") { XCTAssertFalse(s.left.contains("com.example.stale")) }
+    }
 }

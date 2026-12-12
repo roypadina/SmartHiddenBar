@@ -155,7 +155,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
 - **Then** right = {a, c, split}, left = {b, d, split}, parked = {p}.
 - **Evidence** `Hiding.swift:144-150`. Invariants I2, I3.
 
-#### G-04 | P2 | unit | DEFERRED | An on-bar item whose position matches no display is not classed "left of us"
+#### G-04 | P2 | unit | XFAIL-S | An on-bar item whose position matches no display is not classed "left of us"
 - Status when built: XFAIL-S.
 - **Given** `leftLow`; our item on the primary bar at midX 2160 (400 from the edge); `com.example.stale` reports
   `(−715, 0)`: its y matches the primary's bar, its x lies on the left display, whose bar is at y = 200.
@@ -292,7 +292,7 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 
 All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest first, as `extras()` does.
 
-#### V-01 | P1 | unit | DEFERRED | On one notch display: left of the notch, stacked under a neighbour, or parked = not visible
+#### V-01 | P1 | unit | GUARD | On one notch display: left of the notch, stacked under a neighbour, or parked = not visible
 - Status when built: GUARD.
 - **Given** `single`; items at x 1400, 1360, 1350, 700 (y 0) and one parked at `(0, 982)`.
 - **When** visibility is computed.
@@ -300,7 +300,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   visible (700 < 860), not visible (parked).
 - **Evidence** `AX.swift:49-57`.
 
-#### V-02 | P1 | unit | DEFERRED | Items on the bar of a display left of the primary are visible
+#### V-02 | P1 | unit | XFAIL-S | Items on the bar of a display left of the primary are visible
 - Status when built: XFAIL-S.
 - **Given** `leftExt`; items at `(−200, 0)` and `(−260, 0)` (the left display's bar), one at `(2400, 0)`.
 - **When** visibility is computed.
@@ -309,7 +309,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   items that are on the bar and the cycle click opens the icon bar instead of hiding (`main.swift:369, 504-507`).
 - **Evidence** S2; the field log has 40 lines with negative x, so this layout is in real use.
 
-#### V-03 | P1 | unit | DEFERRED | The notch rule uses the notch of the display the item is on
+#### V-03 | P1 | unit | XFAIL-S | The notch rule uses the notch of the display the item is on
 - Status when built: XFAIL-S.
 - **Given** `notchSecondary`; items on the built-in bar at `(3900, 458)` and `(3000, 458)`; one on the primary at `(300, 0)`.
 - **When** visibility is computed.
@@ -318,7 +318,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   and never shows up in the icon bar.
 - **Evidence** S2, suspected from code.
 
-#### V-04 | P2 | unit | DEFERRED | An item is "stacked under a neighbour" only against items on its own display's bar
+#### V-04 | P2 | unit | XFAIL-S | An item is "stacked under a neighbour" only against items on its own display's bar
 - Status when built: XFAIL-S.
 - **Given** `stacked`; item A on the primary bar at `(1300, 0)`, item B on the upper display's bar at `(1310, −1440)`.
 - **When** visibility is computed.
@@ -329,7 +329,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 
 ### D — Display changes, wake and ⌘-drag (C3, C4)
 
-#### D-01 | P1 | unit | DEFERRED | After a ⌘-drag of our icon the cached left / right split is not used
+#### D-01 | P1 | unit | GUARD | After a ⌘-drag of our icon the cached left / right split is not used
 - Status when built: GUARD.
 - **Given** `single`; the last read had our item at midX 1111.
 - **When** our status window (its AppKit frame, on that display's bar) now has midX (a) 1151, (b) 1112; and, on `sideBySide`, (c) the last read was on the
@@ -338,7 +338,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** issue #7, fixed in 1.3.3 (`Hiding.swift:85-97`): hiding from a split taken at the old spot hid apps right
   of the icon. No check until now.
 
-#### D-02 | P2 | unit | DEFERRED | A display switch alone is not a drag: the cached hide is used
+#### D-02 | P2 | unit | XFAIL-C | A display switch alone is not a drag: the cached hide is used
 - Status when built: XFAIL-C.
 - **Given** `sideBySide`; the last read had our item on the built-in bar at midX 1148 (364 pt from its edge); our status
   window's frame is now on the external display's bar, midX 3708 (364 pt from its edge).
@@ -348,7 +348,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   hiding waits for settle + walk.
 - **Evidence** C3: 57 "own item moved" lines in the field log, 52 of them jumps of exactly one display width.
 
-#### D-03 | P2 | unit | DEFERRED | A burst of screen-change / wake events releases the bar once and re-reads it once
+#### D-03 | P2 | unit | XFAIL-C | A burst of screen-change / wake events releases the bar once and re-reads it once
 - Status when built: XFAIL-C.
 - **Given** a `ReapplyBurst` (H8); events at t = 0, 0.4, 0.9, 1.5, 2.2, 2.9 s; each event's delayed read is due 1 s
   after it. The test replays both in time order: e, e, e, r(1.0), r(1.4), e, r(1.9), e, r(2.5), e, r(3.2), r(3.9).
@@ -358,14 +358,14 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** C4: 770 re-apply lines in 264 bursts in the field log, 116 bursts of 3 or more, at most 9.
   The gaps here are ≤ 0.7 s, so the test holds for any window of PD-3.
 
-#### D-04 | P2 | unit | DEFERRED | A single screen change releases at once and re-reads 1 s later
+#### D-04 | P2 | unit | GUARD | A single screen change releases at once and re-reads 1 s later
 - Status when built: GUARD.
 - **Given** a fresh `ReapplyBurst`.
 - **When** one event, then its due read.
 - **Then** release = yes, read = yes.
 - **Evidence** `Hiding.swift:40-49`: a display change can leave MenuBarAgent with a stale layout.
 
-#### D-05 | P2 | unit | DEFERRED | Two screen changes more than the settle time apart are two full cycles
+#### D-05 | P2 | unit | DECISION | Two screen changes more than the settle time apart are two full cycles
 - Status when built: DECISION (PD-3; the default equals today's behaviour for this input, so no `knownBug`).
 - **Given** a fresh `ReapplyBurst`.
 - **When** event, its due read, then (2 s after the first) event, its due read.

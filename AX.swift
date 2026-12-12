@@ -50,12 +50,19 @@ func extras() -> [Extra] {
     // Hidden = left of the notch, or overlapping its right-hand neighbour past its midpoint (macOS stacks overflow items there),
     // or parked off the bar (macOS 27 moves items it hides — e.g. via an allow-list — to ≈(0, screen bottom)).
     // ponytail: primary screen only; without a notch only x < 0 counts. Per-screen check if the notch screen isn't primary.
-    let minX = NSScreen.screens.first?.auxiliaryTopRightArea?.minX ?? 0
     var result = all
-    for i in result.indices {
-        result[i].isVisible = onBar(result[i].y) && result[i].x >= minX && (i == 0 || result[i].x + result[i].width / 2 <= result[i - 1].x)
-    }
+    let visible = barVisibility(all.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }, screens: BarScreen.current)
+    for i in result.indices { result[i].isVisible = visible[i] }
     return result
+}
+
+/// Which items (AX frames sorted by x, largest first) count as on the bar: on some bar, right of the first screen's notch,
+/// and not stacked under the right-hand neighbour.
+func barVisibility(_ frames: [CGRect], screens: [BarScreen]) -> [Bool] {
+    let minX = screens.first?.notchMinX ?? 0
+    return frames.indices.map { i in
+        onBar(frames[i].minY, screens: screens) && frames[i].minX >= minX && (i == 0 || frames[i].midX <= frames[i - 1].minX)
+    }
 }
 
 func rect(_ e: AXUIElement) -> CGRect {
