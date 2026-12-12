@@ -254,7 +254,6 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var ncOpen = false  // restriction lifted for Notification Center; applyHide waits
 
     func clockClicked() {
-        guard !NSApp.isActive else { return }  // our window is front: the menu bar is ours, and no AX hit test of our own process (C2)
         let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame
         DispatchQueue.global(qos: .userInteractive).async {
             var el: AXUIElement?

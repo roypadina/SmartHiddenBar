@@ -139,11 +139,15 @@ final class SourceGuardQATests: QACase {
     func test_T12_barHitTestsAreSkippedWhileOurOwnWindowIsFront() {
         let hit = "AXUIElementCopyElementAtPosition("
         var report: [String] = [], problems: [String] = []
-        for (file, m) in [("main.swift", "clockClicked"), ("main.swift", "whenOverEmptyBar"), ("SupportPrompt.swift", "revealedBarClick")] {
+        for (file, m) in [("main.swift", "whenOverEmptyBar"), ("SupportPrompt.swift", "revealedBarClick")] {
             guard let b = funcBody(appSource(file), m + "("), b.contains(where: { $0.contains(hit) }) else { XCTFail("HARNESS: \(m) with a hit test not found"); continue }
             let skip = b.firstIndex { $0.contains("NSApp.isActive") && $0.contains("return") }, global = b.firstIndex { $0.contains("DispatchQueue.global") }
             report.append("\(m): skip@\(skip.map(String.init) ?? "-") global@\(global.map(String.init) ?? "-")")
             if !(skip != nil && global != nil && skip! < global!) { problems.append("\(m): no `NSApp.isActive ... return` guard before the hop to the hit-test queue") }
+        }
+        // clockClicked must stay unguarded: with Settings in front the clock still has to open Notification Center
+        if let c = funcBody(appSource("main.swift"), "clockClicked("), c.contains(where: { $0.contains("NSApp.isActive") }) {
+            problems.append("clockClicked must not have an NSApp.isActive guard")
         }
         evidence("then-skips.txt", report.joined(separator: "\n"))
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "; "))

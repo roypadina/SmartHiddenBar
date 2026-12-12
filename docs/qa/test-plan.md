@@ -383,7 +383,7 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
   starts a new burst, D-13).
 - **Also check** the log has no `own item not found, released` line while the screen is unlocked and in use, and that
   `hide: active` / own-item-not-found pairs (activation, then not found, then activation again) occur at most once per 5 s.
-- **Also check (F-10, Roy, real Mac):** with click-empty-bar and hover-reveal on, click and hover the bar right next to our icon on both displays (active and inactive bar) while unplugging a display: no crash report, and an empty-bar click 30 pt away still toggles. With Settings open and frontmost, click and hover the empty bar: nothing happens (by design, T-12) and no crash report; close Settings and both work again.
+- **Also check (F-10, Roy, real Mac):** with click-empty-bar and hover-reveal on, click and hover the bar right next to our icon on both displays (active and inactive bar) while unplugging a display: no crash report, and an empty-bar click 30 pt away still toggles. With Settings open and frontmost, click and hover the empty bar: nothing happens (by design, T-12) and no crash report; close Settings and both work again. With Settings open and in front, items hidden: click the clock, Notification Center opens.
 - **Evidence** C2 (crash inside a 4-event burst) and C4.
 
 Round 2 (T-08 to T-10): the rest of the C2 class. The crash proved that an Accessibility query for our own pid is answered
@@ -446,9 +446,9 @@ asking it: no hit test at a point over our own icon, and no attribute read of an
 #### T-12 | P1 | unit | GUARD | Bar hit tests are skipped while our own window is front
 - Status when built: GUARD (F-10).
 - Given: `main.swift` and `SupportPrompt.swift` read as text.
-- When: the test finds `clockClicked`, `whenOverEmptyBar`, `revealedBarClick` (each calls `AXUIElementCopyElementAtPosition(`).
-- Then: each has a line with `NSApp.isActive` and `return` before its first `DispatchQueue.global` line.
-- **Catches:** deleting the `guard !NSApp.isActive else { return }` line of any of the three (mutation): while Settings or the update window is front the active menu bar is ours, so every hit test lands on our own process, which the C2 contract forbids off main; running them on main instead would let main wait on other processes. Cost: click-empty-bar and hover-reveal do nothing while our Settings window is front.
+- When: the test finds `whenOverEmptyBar`, `revealedBarClick` (each calls `AXUIElementCopyElementAtPosition(`) and `clockClicked`.
+- Then: `whenOverEmptyBar` and `revealedBarClick` each have a line with `NSApp.isActive` and `return` before their first `DispatchQueue.global` line; `clockClicked` has no `NSApp.isActive` line at all.
+- **Catches:** (a) deleting the `guard !NSApp.isActive else { return }` line of `whenOverEmptyBar` or `revealedBarClick` (mutation): while Settings or the update window is front the active menu bar is ours, so every hit test lands on our own process, which the C2 contract forbids off main; running them on main instead would let main wait on other processes. Cost: click-empty-bar and hover-reveal do nothing while our Settings window is front. (b) re-adding that guard to `clockClicked` (mutation): the clock click would no longer open Notification Center while Settings is in front and items are hidden.
 
 ### V — Which items count as visible (S2)
 
