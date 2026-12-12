@@ -239,7 +239,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Given** wanted, not latched.
 - **When** a read does not find our item; then a second read does not find it either.
 - **Then** the first answers `release`; the second never answers `apply`.
-- **Evidence** `Hiding.swift:137-143` ("release rather than leave nothing to click"); the nil own frame reaches this
+- **Evidence** `HideRules.swift:34-44` (a missing own item releases once rather than leave nothing to click); the nil own frame reaches this
   step by design (`tests/main.swift:36`). Invariant I4.
 
 #### K-03 | P1 | unit | GUARD | A failed activation is not retried by the poll
@@ -254,7 +254,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Given** wanted, not latched.
 - **When** read 1 lists our item parked; read 2 finds it on the bar (the release put it back).
 - **Then** read 1 answers `release`, read 2 answers `skip` (latched).
-- **Evidence** `Hiding.swift:137-143`. A parked own item means our own allow-list (or macOS) hides us: retrying would
+- **Evidence** `HideRules.swift:34-44`. A parked own item means our own allow-list (or macOS) hides us: retrying would
   loop release → apply → parked every poll. 5 further C1 episodes in the field log were "parked"; they stay latched under this default.
 
 #### K-05 | P1 | unit | GUARD | A click while latched retries hiding and does not flip shown / hidden
@@ -270,7 +270,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **When** 10 reads in a row do not find our item.
 - **Then** exactly 1 of them answers `release` (log line + icon redraw happen once per transition).
 - **Evidence** fable check A: a K-01 fix without this logs and redraws every 5 s while the screen is locked
-  (~17 000 lines a day). Today the latch makes it 1.
+  (~17 000 lines a day). The `missing` bit (F-1) makes it 1; the latch made it 1 before.
 
 #### K-07 | P1 | unit | GUARD | Our item missing while latched by a failed activation stays latched and quiet
 - Status when built: GUARD (F-1).
@@ -357,6 +357,8 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
   at least 50 changes, several within 1 s of each other.
 - **Then** no new crash report for the app; the log shows `hide: active` after the last change; at most one
   `re-applying` line per burst once D-03 is fixed.
+- **Also check** the log has no `own item not found, released` line while the screen is unlocked and in use, and that
+  `hide: active` / own-item-not-found pairs (activation, then not found, then activation again) occur at most once per 5 s.
 - **Evidence** C2 (crash inside a 4-event burst) and C4.
 
 ### V — Which items count as visible (S2)
