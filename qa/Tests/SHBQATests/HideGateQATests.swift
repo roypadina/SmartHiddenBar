@@ -22,6 +22,16 @@ final class HideGateQATests: QACase {
         }
     }
 
+    func test_K06_missingOwnItemReleasesOncePerTransition() {
+        var latched = false, releases = 0
+        for _ in 0..<10 {
+            let r = step(latched, .notFound)
+            if r.step == .release { releases += 1 }
+            latched = r.latched
+        }
+        XCTAssertEqual(releases, 1)
+    }
+
     func test_K02_noAllowListHeldWhileOurItemIsNotOnTheBar() {
         let r1 = step(false, .notFound)
         XCTAssertEqual(r1.step, .release)

@@ -22,10 +22,9 @@ final class DisplayChangeQATests: QACase {
         var b = ReapplyBurst()
         var releases = 0, reads = 0
         var tokens = [Int]()
-        func e() { let r = b.event(); tokens.append(r.token); if r.release { releases += 1 } }
-        func r(_ i: Int) { if b.due(tokens[i]) { reads += 1 } }
-        // e(0) e(.4) e(.9) r0(1.0) r1(1.4) e(1.5) r2(1.9) e(2.2) r3(2.5) e(2.9) r4(3.2) r5(3.9)
-        e(); e(); e(); r(0); r(1); e(); r(2); e(); r(3); e(); r(4); r(5)
+        func e(_ t: TimeInterval) { let r = b.event(at: t, restricted: true); tokens.append(r.token); if r.release { releases += 1 } }
+        func r(_ i: Int, _ t: TimeInterval) { if b.due(tokens[i], at: t) { reads += 1 } }
+        e(0); e(0.4); e(0.9); r(0, 1.0); r(1, 1.4); e(1.5); r(2, 1.9); e(2.2); r(3, 2.5); e(2.9); r(4, 3.2); r(5, 3.9)
         knownBug("D-03", "C4 bursts") {
             XCTAssertEqual(releases, 1)
             XCTAssertEqual(reads, 1)
@@ -34,20 +33,41 @@ final class DisplayChangeQATests: QACase {
 
     func test_D04_singleChangeReleasesAndReads() {
         var b = ReapplyBurst()
-        let ev = b.event()
+        let ev = b.event(at: 0, restricted: false)
         XCTAssertTrue(ev.release)
-        XCTAssertTrue(b.due(ev.token))
+        XCTAssertTrue(b.due(ev.token, at: 3))
     }
 
     func test_D05_changesApartAreTwoFullCycles() {
         var b = ReapplyBurst()
         var releases = 0, reads = 0
-        for _ in 0..<2 {
-            let ev = b.event()
+        for t: TimeInterval in [0, 4] {
+            let ev = b.event(at: t, restricted: false)
             if ev.release { releases += 1 }
-            if b.due(ev.token) { reads += 1 }
+            if b.due(ev.token, at: t + 3) { reads += 1 }
         }
         XCTAssertEqual(releases, 2)
         XCTAssertEqual(reads, 2)
+    }
+
+    func test_D06_eventsOneToThreeSecondsApartAreOneBurst() {
+        var b = ReapplyBurst()
+        var reads = [TimeInterval]()
+        let t0 = b.event(at: 0, restricted: true), t1 = b.event(at: 1.6, restricted: true)
+        if b.due(t0.token, at: 3) { reads.append(3) }
+        let t2 = b.event(at: 3.8, restricted: true)
+        if b.due(t1.token, at: 4.6) { reads.append(4.6) }
+        if b.due(t2.token, at: 6.8) { reads.append(6.8) }
+        knownBug("D-06", "C4 bursts; PD-3 B") {
+            XCTAssertEqual(reads.count, 1)
+            XCTAssertGreaterThanOrEqual(reads.first ?? 0, 6.8)
+        }
+    }
+
+    func test_D07_everyEventWhileRestrictedReleases() {
+        var b = ReapplyBurst()
+        _ = b.event(at: 0, restricted: false)
+        // a list is activated at t = 0.8 (poll or app launch): the next event holds a restriction
+        XCTAssertTrue(b.event(at: 1.2, restricted: true).release)
     }
 }

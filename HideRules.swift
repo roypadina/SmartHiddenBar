@@ -48,8 +48,14 @@ func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool 
 /// Screen-change / wake events: whether to release the bar now, and whether a delayed read is still due.
 struct ReapplyBurst {
     private var count = 0
-    mutating func event() -> (release: Bool, token: Int) { count += 1; return (true, count) }
-    mutating func due(_ token: Int) -> Bool { true }
+    mutating func event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int) { count += 1; return (true, count) }
+    mutating func due(_ token: Int, at: TimeInterval) -> Bool { true }
+}
+
+/// Serialises bar reads: `ask` = start a read now?; `finished` = start one follow-up read now?
+struct ReadGate {
+    mutating func ask() -> Bool { true }
+    mutating func finished() -> Bool { false }
 }
 
 /// "keyCode:carbonMods" as stored; nil for anything else (corrupt defaults must not trap in `UInt32(…)`).

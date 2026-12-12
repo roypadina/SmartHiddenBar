@@ -43,4 +43,15 @@ final class SettledReadQATests: QACase {
         let half = read(bar2) { bar2.move(3000.5); usleep(50_000); return 7 }
         XCTAssertEqual(half?.0, 7)
     }
+
+    func test_T05_readsNeverOverlapAndFoldIntoOneFollowUp() {
+        var g = ReadGate()
+        if !g.ask() { XCTFail("HARNESS: first read refused") }
+        let started = (0..<3).filter { _ in g.ask() }.count
+        let followUp = g.finished()
+        knownBug("T-05", "fable check A bug 1: overlapping reads") {
+            XCTAssertEqual(started, 0)
+            XCTAssertTrue(followUp)
+        }
+    }
 }

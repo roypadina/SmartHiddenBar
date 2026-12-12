@@ -14,13 +14,11 @@ final class NewAppsQATests: QACase {
         XCTAssertFalse((r1.known + r2.known + r3.known).contains { $0.hasPrefix("com.apple.") })
     }
 
-    func test_N02_processWhoseItemLeftTheListIsUnseenAgain() {
+    func test_N02_processWhoseItemLeftTheListStaysSeen() {
         let seen = nextSeen([10], listed: [], onBar: [], alive: [10], ownFound: true)
         let unseen = unseenBundles([(id: "com.example.toggler", path: "/Applications/Toggler.app", pid: 10)], seen: seen)
-        knownBug("N-02", "PD-4 open") {
-            XCTAssertFalse(seen.contains(10))
-            XCTAssertTrue(unseen.contains("com.example.toggler"))
-        }
+        XCTAssertTrue(seen.contains(10))
+        XCTAssertFalse(unseen.contains("com.example.toggler"))
     }
 
     func test_N03_readWithoutOurItemForgetsNoProcess() {

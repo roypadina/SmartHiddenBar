@@ -44,9 +44,11 @@ extension Lister {
         updateIcon()  // UI state only: the warning triangle goes with `broken`
         guard hidden || !alwaysHidden.isEmpty else { return }
         log("hide: re-applying after screen change / wake")
-        let ev = burst.event()
+        let ev = burst.event(at: ProcessInfo.processInfo.systemUptime, restricted: assertion != nil)
         if ev.release { stopHiding() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if self.burst.due(ev.token) { self.refreshHide() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            if self.burst.due(ev.token, at: ProcessInfo.processInfo.systemUptime) { self.refreshHide() }
+        }
     }
 
     func stopHiding() {
@@ -103,6 +105,7 @@ extension Lister {
     func readAndHide(tries: Int) {
         if AXIsProcessTrusted() != iconTrusted { updateIcon() }  // UI state only: the warning icon follows the Accessibility grant
         guard AXIsProcessTrusted() else { return }
+        guard readGate.ask() else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             guard let (all, me) = settledRead(extras, ownFrame) else {
                 return DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -126,6 +129,7 @@ extension Lister {
                 self.noteNewApps(all)
                 self.applyHide(all, me)
                 if changed { NotificationCenter.default.post(name: inventoryChanged, object: nil) }  // Settings' app list
+                if self.readGate.finished() { self.refreshHide() }
             }
         }
     }

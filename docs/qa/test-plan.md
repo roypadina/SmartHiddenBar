@@ -165,7 +165,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
   and returns `0 − x` = 700 for its centre (`AX.swift:79-80`), which is > 400: classed left and denied.
 - **Evidence** suspected from code; the field log has lines with our item or a denied item at negative x.
 
-#### G-05 | P1 | unit | DEFERRED | An on-bar item whose x is right of every display is not classed "right of us"
+#### G-05 | P1 | unit | XFAIL-S | An on-bar item whose x is right of every display is not classed "right of us"
 - Status when built: XFAIL-S (added round 1, fable check A).
 - **Given** `sideBySide`; our item on the primary bar at midX 2160; `com.example.ghost` reports an on-bar y and an x
   right of every display (a stale frame from an old arrangement); `com.example.ghost` is in `denied`.
@@ -175,7 +175,7 @@ Items are 30 pt wide and 24 pt high unless said; our own item is 22 pt wide.
   `denied` and a hidden app is shown until the next poll (`AX.swift` `fromRight` no-match fallback).
 - **Evidence** fable check A (missed bug 2), from code; no field data.
 
-#### G-06 | P1 | unit | DEFERRED | When our own frame matches no display, no item is classed left or right
+#### G-06 | P1 | unit | XFAIL-S | When our own frame matches no display, no item is classed left or right
 - Status when built: XFAIL-S (added round 1, fable check A).
 - **Given** `sideBySide`; our own frame on an on-bar y but an x on no display; two items on the primary bar.
 - **When** the sides are computed.
@@ -260,7 +260,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** hidden is still true and the latch is clear. Not latched: the same click flips hidden to false.
 - **Evidence** `main.swift:173-178`.
 
-#### K-06 | P1 | unit | DEFERRED | While our own item stays missing, hiding is released once, not on every poll
+#### K-06 | P1 | unit | GUARD | While our own item stays missing, hiding is released once, not on every poll
 - Status when built: GUARD (added round 1, fable check A).
 - **Given** wanted, not latched, our item on the bar and a list held.
 - **When** 10 reads in a row do not find our item.
@@ -305,7 +305,7 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **Evidence** S1: 21 denied-then-allowed pairs within 120 s in the field log, 9 of them with our item 1–2 pt away from
   its previous x and no app appearing or leaving.
 
-#### T-05 | P1 | unit | DEFERRED | Bar reads never overlap; a read asked for while one runs is folded into one follow-up
+#### T-05 | P1 | unit | XFAIL-S | Bar reads never overlap; a read asked for while one runs is folded into one follow-up
 - Status when built: XFAIL-S (added round 1, fable check A). Needs harness H11.
 - **Given** a `ReadGate` (H11); read 1 started and not finished.
 - **When** three more reads are asked for, then read 1 finishes.
@@ -410,7 +410,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** PD-3 B: one burst = events less than 3 s apart. Round 1: the H8 stub took no time, so the old version
   (2 s apart) could not tell a burst from two cycles; `ReapplyBurst.event` now takes the event time.
 
-#### D-06 | P2 | unit | DEFERRED | Screen-change events 1–3 s apart are one burst: one trailing read
+#### D-06 | P2 | unit | XFAIL-C | Screen-change events 1–3 s apart are one burst: one trailing read
 - Status when built: XFAIL-C (added round 1, fable check A).
 - **Given** a `ReapplyBurst`; events at t = 0, 1.6, 3.8 s (gaps 1.6 and 2.2 s).
 - **When** the app asks "read now?" at every scheduled due time.
@@ -420,7 +420,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** C4; fable check A over the field log: 235 of 506 re-apply gaps under 3 s are 1–3 s; 91 releases threw
   away an activation ≤ 3 s old. PD-3 B.
 
-#### D-07 | P2 | unit | DEFERRED | Every screen-change event while a restriction is held releases it
+#### D-07 | P2 | unit | GUARD | Every screen-change event while a restriction is held releases it
 - Status when built: GUARD (added round 1, fable check A).
 - **Given** a `ReapplyBurst`; an event at t = 0; an allow-list is activated at t = 0.8 (the 5 s poll or an app launch).
 - **When** a second event arrives at t = 1.2 with a restriction held.
@@ -616,4 +616,4 @@ B2–B4 changes each built ID's header from `DEFERRED` to its "Status when built
 | Not scheduled (4) | T-04 (manual), N-04, U-02, X-05 | — | — |
 
 Round 1 amendment (fable check A): + D-06, D-07, G-05, G-06, K-06, T-05 (batch B5); PD-3 → B, PD-4 → A; D-04 GUARD → DECISION.
-Totals: 39 scenarios. Scheduled: 35 (GUARD 23, XFAIL-C 4, XFAIL-S 4, DECISION 4). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).
+Totals: 45 scenarios. Scheduled: 41 (GUARD 24, XFAIL-C 5, XFAIL-S 7, DECISION 5). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).

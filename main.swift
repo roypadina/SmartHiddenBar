@@ -60,6 +60,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var seenPids = Set<pid_t>()  // processes that have shown an item on the bar (readAndHide); the rest are allowed (`unseenBundles`)
     var shownNew = Set<String>()  // new apps kept shown while hiding until the next hide (Settings › New menu bar apps = Shown)
     var appsWatch: NSKeyValueObservation?  // runningApplications: LSUIElement apps get no didLaunch notification
+    var readGate = ReadGate()
     var burst = ReapplyBurst()  // screen-change / wake re-apply events
     var generation = 0  // bumped to make an in-flight activation lose
     var tidy = Tidy.idle  // the Ko-fi card's success moment, step by step (SupportPrompt.swift)

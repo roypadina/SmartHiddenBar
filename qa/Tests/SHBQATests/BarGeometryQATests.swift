@@ -39,4 +39,25 @@ final class BarGeometryQATests: QACase {
         let s = barSides([("com.example.stale", stale)], me: me, screens: Screens.leftLow)
         knownBug("G-04", "suspected AX.swift fromRight no-match") { XCTAssertFalse(s.left.contains("com.example.stale")) }
     }
+
+    func test_G05_itemRightOfEveryDisplayIsNeitherRightNorLeft() {
+        let me = CGRect(x: 989, y: 0, width: 22, height: 24)  // midX 1000 on the primary bar
+        let ghost = CGRect(x: 4989, y: 0, width: 22, height: 24)  // stale frame right of every display
+        let s = barSides([("com.example.ghost", ghost)], me: me, screens: Screens.sideBySide)
+        knownBug("G-05", "fable check A bug 2: fromRight no-match") {
+            XCTAssertFalse(s.right.contains("com.example.ghost"))
+            XCTAssertFalse(s.left.contains("com.example.ghost"))
+        }
+    }
+
+    func test_G06_ownFrameOnNoDisplayClassesNothing() {
+        let me = CGRect(x: 5989, y: 0, width: 22, height: 24)  // on-bar y, x on no display
+        let items = [("com.example.a", CGRect(x: 989, y: 0, width: 22, height: 24)),
+                     ("com.example.b", CGRect(x: 1189, y: 0, width: 22, height: 24))]
+        let s = barSides(items, me: me, screens: Screens.sideBySide)
+        knownBug("G-06", "fable check A bug 2: fromRight no-match") {
+            XCTAssertTrue(s.right.isEmpty)
+            XCTAssertTrue(s.left.isEmpty)
+        }
+    }
 }
