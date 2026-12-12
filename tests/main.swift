@@ -187,7 +187,7 @@ precondition(UsageSettings.snapshot(usage, clickModes: [], launchAtLogin: false,
 precondition(UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle", "bar", "x"], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "other",
              "click mode value stays within the relay's 16 characters")
 let report = MainActor.assumeIsolated { UsageData.report(installDate: Date(timeIntervalSinceNow: -10 * 86400), settings: snap, counts: ["tidyUps": 3], now: Date()) }
-precondition(Set(report.keys) == ["app", "install", "day", "version", "build", "os", "arch", "lang", "installAge", "settings", "counts"], "report keys")
+precondition(Set(report.keys) == ["app", "install", "day", "version", "build", "os", "arch", "lang", "installAge", "settings", "counts", "otherApps"], "report keys")
 precondition(report["installAge"] as? String == "8-30", "install age bucket")
 let reportText = String(data: try! JSONSerialization.data(withJSONObject: report), encoding: .utf8)!
 precondition(!reportText.contains("secret") && !reportText.contains("Studio") && !reportText.contains("A1:B2"), "report holds no app names, displays or shortcuts")
