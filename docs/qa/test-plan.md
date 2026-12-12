@@ -476,11 +476,11 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 
 #### D-07 | P2 | unit | GUARD | Every screen-change event while a restriction is held releases it
 - Status when built: GUARD (added round 1, fable check A).
-- **Given** a `ReapplyBurst`; an event at t = 0; an allow-list is activated at t = 0.8 (the 5 s poll or an app launch).
+- **Given** a `ReapplyBurst`; an event at t = 0; an allow-list is activated at t = 0.8 (defensive: after F-4 only a user action can activate one mid-burst).
 - **When** a second event arrives at t = 1.2 with a restriction held.
 - **Then** that event answers release = yes: a list activated in mid-burst is never kept against a stale layout.
 - **Evidence** fable check A: "release at the first event only" would leave a mid-burst list in place and the trailing
-  read finds `allow == allowed` and returns (`Hiding.swift:184`). Today every event releases.
+  read finds `allow == allowed` and returns (`Hiding.swift:197`). Before F-4 every event released; now kept as a defensive rule.
 
 #### D-08 | P2 | unit | GUARD | An own frame from the last read that matches no display counts as moved
 - Status when built: GUARD (added with F-3).
@@ -669,6 +669,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **When** the test looks at `toggleHidden`, `toggleDisabled`, `alwaysHiddenChanged` and the `splitApps` change handler.
 - **Then** each contains `burst.userAction()`. `HARNESS:` if one is not found.
 - **Catches:** one call removed (a user hide waiting up to 3 s after a display change); mutation run, fails. Automatic callers (`rehideNow`, Notification Center close, poll, app launch) deliberately do not call it.
+
+#### X-09 | P2 | unit | GUARD | applyHide holds off activation while a burst settles; reapply reads 3 s later
+- Status when built: GUARD (added with F-4 review).
+- **Given** `Hiding.swift` read as text.
+- **When** the test looks at the `applyHide` and `reapply` bodies.
+- **Then** `applyHide` has `burst.settling(` on a line after `case .apply`; `reapply` has `.now() + 3`. `HARNESS:` if a marker is missing.
+- **Catches:** the guard line deleted, or the delay back at `.now() + 1` (trailing read held off, only the poll recovers); mutation run, fails.
 
 ## 3. Harness
 

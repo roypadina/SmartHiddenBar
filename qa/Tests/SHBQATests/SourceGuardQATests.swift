@@ -60,4 +60,16 @@ final class SourceGuardQATests: QACase {
             XCTAssertTrue(body.contains { $0.contains("burst.userAction()") }, "\(marker) must call burst.userAction()")
         }
     }
+
+    func test_X09_applyHideHoldsOffWhileSettlingAndReapplyReadsThreeSecondsLater() {
+        let src = appSource("Hiding.swift")
+        func body(_ marker: String) -> [String]? {
+            guard let i = src.firstIndex(where: { $0.contains(marker) }) else { return nil }
+            return [src[i]] + src[(i + 1)...].prefix { !$0.contains("func ") }
+        }
+        guard let apply = body("func applyHide"), let re = body("func reapply") else { XCTFail("HARNESS: applyHide/reapply not found"); return }
+        guard let a = apply.firstIndex(where: { $0.contains("case .apply") }) else { XCTFail("HARNESS: case .apply not found"); return }
+        XCTAssertTrue(apply[(a + 1)...].contains { $0.contains("burst.settling(") }, "applyHide must hold off on burst.settling( after case .apply")
+        XCTAssertTrue(re.contains { $0.contains(".now() + 3") }, "reapply must read 3 s after the event")
+    }
 }

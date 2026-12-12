@@ -57,8 +57,8 @@ func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool 
 }
 
 /// Screen-change / wake events (PD-3 B): events less than 3 s apart are one burst. Release at the first event of a burst,
-/// and at any event that finds a list held again (activated mid-burst by the poll or an app launch, maybe against a stale
-/// layout). Only the burst's last event gets its read, scheduled 3 s after it.
+/// and, defensively, at any event that finds a list held (D-07); with the hold-off nothing activates mid-burst except
+/// after a user action, which already starts a new burst. Only the burst's last event gets its read, scheduled 3 s after it.
 struct ReapplyBurst {
     private var count = 0, last = -TimeInterval.infinity
     mutating func event(at t: TimeInterval, restricted: Bool) -> (release: Bool, token: Int) {

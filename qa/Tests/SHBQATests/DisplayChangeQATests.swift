@@ -40,7 +40,7 @@ final class DisplayChangeQATests: QACase {
         // the first release drops the list; nothing activates in this replay, so only the first event finds one held
         func e(_ t: TimeInterval) { let r = b.event(at: t, restricted: tokens.isEmpty); tokens.append(r.token); if r.release { releases += 1 } }
         func r(_ i: Int, _ t: TimeInterval) { if b.due(tokens[i], at: t) { reads += 1 } }
-        e(0); e(0.4); e(0.9); r(0, 1.0); r(1, 1.4); e(1.5); r(2, 1.9); e(2.2); r(3, 2.5); e(2.9); r(4, 3.2); r(5, 3.9)
+        e(0); e(0.4); e(0.9); e(1.5); e(2.2); e(2.9); r(0, 3.0); r(1, 3.4); r(2, 3.9); r(3, 4.5); r(4, 5.2); r(5, 5.9)
         XCTAssertEqual(releases, 1)
         XCTAssertEqual(reads, 1)
     }
@@ -79,7 +79,7 @@ final class DisplayChangeQATests: QACase {
     func test_D07_everyEventWhileRestrictedReleases() {
         var b = ReapplyBurst()
         _ = b.event(at: 0, restricted: false)
-        // a list is activated at t = 0.8 (poll or app launch): the next event holds a restriction
+        // a list is activated at t = 0.8 (only after a user action now; defensively tested): the next event holds a restriction
         XCTAssertTrue(b.event(at: 1.2, restricted: true).release)
     }
 
