@@ -316,6 +316,16 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** exactly 1 `release`, latch stays clear; the on-bar read answers `apply`.
 - **Catches:** mutation `.parked` (not held) returning `(.release, latched, true)`: it releases and redraws every poll while macOS keeps us parked (K-06 problem); K-10 passes that mutant, this fails it.
 
+#### K-12 | P2 | unit | DEFERRED | Past the burst cap, our own item parked right after a screen event does not latch hiding off
+- Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 1).
+- **Given** a display burst longer than the 15 s cap (PD-5 B), so a list stays held through later screen events.
+- **When** a screen event arrives past the cap and the next read finds our own item parked (a transient re-layout).
+- **Then** hiding releases once and retries on later reads (like K-10), not the "parked while a list is held" latch (K-04).
+- **Today** past the cap the list is held, so `.parked where held` latches until a click or the next separate screen change.
+- **Evidence** F-11 x F-8 interaction (check-r2-b): 5 field parks right after screen events, 2 stayed released 16 min and
+  2 h 25 min before F-8; no field burst over 15 s yet, so P2. The lead decides the input (screen-event time or a release
+  at the first past-cap event that finds our item parked) in the fix plan.
+
 ### T — Settled read and threading (C2, S1)
 
 Every T test calls `settledRead` the way the app does: from a background queue, while the test's main thread waits on
@@ -666,6 +676,15 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   held would answer no. D-13 does not catch it (its event has a restriction held, which releases anyway).
 - Evidence: review of 3d0d195, should 2.
 
+#### D-20 | P3 | unit | DEFERRED | Display events 3 to 8 s apart in one long chain are capped too
+- Status when built: XFAIL-C (added round 2 B7, independent check pass B, missed item 2).
+- **Given** screen-change events at t = 0, 4, 8, 12, 16, 20, 24 s (gaps of 4 s, each a new burst under PD-3 B).
+- **When** the app asks "release now?" at each event with a list held.
+- **Then** after 15 s of the chain (PD-5 B) a further event no longer releases the held list.
+- **Today** every event is a new burst (gap >= 3 s), so each releases: the bar flashes once per event for as long as it flaps.
+- **Evidence** field log: 2 chains of re-apply events 3 to 8 s apart (16 s and 24 s long), 4 flashes each, longest shown
+  stretch 5.6 s (check-r2-b section 1).
+
 ### N — New, relaunched and re-created items (S3, S4)
 
 #### N-01 | P1 | unit | GUARD | The first inventory only records the apps; later a never-seen app is reported as new once
@@ -717,6 +736,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - When: `unseenBundles(running, seen:, hadItem:)` runs for each.
 - Then: all three give an empty set.
 - **Catches:** `hadItem` added after the `seen` subtraction (a: the id would sit on the allow-list for good); `hadItem` unioned without checking it runs (b: every Apple extra ever seen joins every list); dropping the `com.apple.` guard (c: lead decision, only `com.apple.*`; non-Apple apps are covered by `knownApps`, PD-4 A).
+
+#### N-06 | P2 | unit | DEFERRED | The bar read feeds the "had an item" record and the allow-list reads it
+- Status when built: GUARD (added round 2 B7, independent check pass B, missed item 3).
+- **Given** the app sources.
+- **When** the bar read's main block and the unseen-bundle query are read as text.
+- **Then** the read block adds the read's bundles to the record before `applyHide(`, and the unseen query passes it in.
+- **Catches:** a revert of either wiring line, which today leaves every test green and the F-12 fix dead.
 
 ### HK — Shortcuts
 
@@ -885,6 +911,15 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app).
 - Evidence: fable check B § F-1 ("the wiring line has no test; a source guard is cheap").
 
+#### X-14 | P3 | unit | DEFERRED | Show then hide inside one activation round trip never leaves the revealed list active
+- Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 6).
+- **Given** a hide whose allow-list equals the one held, while an activation for a reveal (show) is still in flight.
+- **When** the in-flight activation completes.
+- **Then** it is dropped (stale generation): the hidden list stays active.
+- **Today** the unchanged-list exit of `applyHide` returns without bumping `generation`, so the late show activation lands
+  and the revealed list stays active for about 0.6 s (predates round 2).
+- **Evidence** code read, check-r2-b missed item 6; no field data.
+
 ## 3. Harness
 
 Already there: `qa/` (SwiftPM package; `SHBCore` = links to the app's pure root files; tests in
@@ -967,6 +1002,7 @@ B2–B6 changes each built ID's header from `DEFERRED` to its "Status when built
 | B2 (12) | G-03, L-01, L-02, L-03, K-01, K-02, K-03, K-04, K-05, T-01, T-02, T-03 | H3, H4, H5 | new `HideRules.swift` + its link in `qa/Sources/SHBCore`; `Hiding.swift`, `main.swift` (call sites); `BarGeometryQATests.swift`, `AllowListQATests.swift`, `HideGateQATests.swift`, `SettledReadQATests.swift` |
 | B3 (10) | G-04, V-01, V-02, V-03, V-04, D-01, D-02, D-03, D-04, D-05 | H6, H7, H8 | `AX.swift`, `HideRules.swift`, `Hiding.swift`; `BarGeometryQATests.swift`, `VisibilityQATests.swift`, `DisplayChangeQATests.swift` |
 | B4 (9) | N-01, N-02, N-03, HK-01, HK-02, U-01, X-03, X-04, X-06 | H9, H10 | `HideRules.swift`, `Shortcuts.swift`, `Hiding.swift`, `main.swift`, `Settings.swift`; `NewAppsQATests.swift`, `ShortcutQATests.swift`, `SourceGuardQATests.swift`, `ClickQATests.swift` |
+| B7 (4, round 2) | K-12, D-20, N-06, X-14 | as needed, no behaviour change | `HideGateQATests.swift`, `DisplayChangeQATests.swift`, `SourceGuardQATests.swift` |
 | B6 (12, round 2) | T-08, T-09, T-10, D-15, D-16, D-17, D-18, N-04, U-02, X-05, X-11, X-12 | H12, H13, H14, H15 | `HideRules.swift`, `AX.swift`, `SupportPrompt.swift` (`iconWindow` calls `cardAnchored`), `main.swift` (`checkLocation` calls `staleCopies`); `SettledReadQATests.swift` (T-08), `SourceGuardQATests.swift` (T-09, T-10, U-02, X-12), `DisplayChangeQATests.swift` (D-15 to D-18), `NewAppsQATests.swift` (N-04), `ClickQATests.swift` (X-05, X-11) |
 | Not scheduled (1) | T-04 (manual) | — | — |
 
@@ -978,3 +1014,4 @@ Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-0
 Round 2 fixes (run I): F-11 adds D-19 (GUARD); D-15, D-16 are GUARD since F-11. Totals: 81 scenarios once F-13 (U-03) and F-14 (X-13) land.
 Round 2 fixes (run I, F-13): U-02 is GUARD since F-13; adds U-03 (GUARD).
 Round 2 fixes (run I, F-14): X-11 is GUARD since F-14; adds X-13 (GUARD). Totals: 81 scenarios (D-19, U-03, X-13 added in run I).
+Round 2 B7 (independent check pass B): + K-12 (XFAIL-S), D-20 (XFAIL-C), N-06 (GUARD), X-14 (XFAIL-S). Not built, residual risks in the round report: own-icon clearance uses the status window frame only; tidy-ups lost while Settings is front or after a "kept moving" read.
