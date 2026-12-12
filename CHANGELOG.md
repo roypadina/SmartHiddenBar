@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Items next to the SmartHiddenBar icon no longer flip between hidden and shown while the bar is being read and our own icon moves by a single point.
 - A macOS menu bar item that restarts while items are hidden (for example after a system component relaunches) comes back on the menu bar instead of staying gone until SmartHiddenBar restarts.
 - With two displays, hiding no longer lags for a moment after the active menu bar switches to the other display.
-- A display or dock that keeps sending connect/disconnect signals no longer keeps every menu bar item shown: hiding comes back within about 20 seconds.
+- A display or dock that keeps sending connect/disconnect signals, even a few seconds apart, no longer keeps every menu bar item shown or flashing: hiding comes back within about 20 seconds.
 - With a second display, a snoozed Ko-fi card now flies into the SmartHiddenBar icon on whichever display shows it, and no longer aims at a spot hidden behind a notch.
 
 ### Changed

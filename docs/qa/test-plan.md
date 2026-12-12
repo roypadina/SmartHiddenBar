@@ -31,7 +31,7 @@ Timing words used below:
 | re-read | up to 3 reads, 0.3 s apart, then the list is kept | `Hiding.swift:102-110` |
 | re-apply settle | 1 s between a screen change / wake and the next read | `Hiding.swift:48` |
 | still | our item's midX differs by ≤ 1 pt between two reads | `AX.swift:147-151` |
-| burst cap | the hold-off of one burst ends at most 15 s after its first event (PD-5) | `ReapplyBurst` in `HideRules.swift` |
+| burst cap | the hold-off of one burst or chain of bursts (events less than 8 s apart) ends at most 15 s after its first event (PD-5, D-20) | `ReapplyBurst` in `HideRules.swift` |
 
 Coordinates: AX x/y have their origin at the top-left of the primary display (y grows downward). Screen frames are
 AppKit frames (origin bottom-left of the primary display). A display's menu bar sits at AX
@@ -60,7 +60,7 @@ AppKit frames (origin bottom-left of the primary display). A display's menu bar 
 | `last`, `lastMe` (inventory + our frame of the same read) | `Lister` | `readAndHide` | `hideNow`, menus, icon bar | next read |
 | Screen layout | `NSScreen.screens` | macOS | `onBar`, `fromRight`, `extras` (`AX.swift:53,70,78`) | — |
 | Log | `~/Library/Logs/SmartHiddenBar.log` (hard-coded, `main.swift:8`) | `log()` | people | — |
-| Burst start (round 2, PD-5) | `ReapplyBurst`, in memory | `event` at a burst's first event | `settling`, `event` (cap) | next burst's first event, `userAction` |
+| Chain start (round 2, PD-5) | `ReapplyBurst`, in memory | `event` at a chain's first event (8 s or more after the previous one) | `settling`, `event` (cap) | next chain's first event, `userAction` |
 | Bundles that showed an item (round 2, N-04) | `Lister`, in memory | `readAndHide` (ids of on-bar items) | `unseenNow` | never (process lifetime) |
 | `tidy` (Ko-fi tidy-up steps) | `Lister`, in memory | `tidyToggled`, `tidyUsed`, `tidyRehiding` | `tidyHidden` | `tidyHidden` |
 
@@ -638,7 +638,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   although the last event was 0.5 s ago.
 - Was: `settling` looked only at the last event, so a display sending events less than 3 s apart holds every activation
   off for as long as it flaps.
-- Evidence: fable check B § F-4 ("no cap"); field maximum burst 8 s, so the cap never triggers on field data. PD-5.
+- Evidence: fable check B § F-4 ("no cap"); field maximum burst 8 s: the cap binds on 0 of 287 field bursts (the 2 field chains of 3-8 s gaps, 16 s and 24 s, are D-20). PD-5.
 
 #### D-16 | P2 | unit | GUARD | Past the burst cap, a screen-change event no longer releases a held list
 - Status when built: DECISION (PD-5); GUARD since F-11 (PD-5 B).
@@ -676,14 +676,35 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   held would answer no. D-13 does not catch it (its event has a restriction held, which releases anyway).
 - Evidence: review of 3d0d195, should 2.
 
-#### D-20 | P3 | unit | XFAIL-C | Display events 3 to 8 s apart in one long chain are capped too
-- Status when built: XFAIL-C (added round 2 B7, independent check pass B, missed item 2).
+#### D-20 | P3 | unit | GUARD | Display events 3 to 8 s apart in one long chain are capped too
+- Status when built: XFAIL-C (added round 2 B7, independent check pass B, missed item 2); GUARD since F-16.
 - **Given** screen-change events at t = 0, 4, 8, 12, 16, 20, 24 s (gaps of 4 s, each a new burst under PD-3 B).
 - **When** the app asks "release now?" at each event with a list held.
 - **Then** after 15 s of the chain (PD-5 B) a further event no longer releases the held list.
-- **Today** every event is a new burst (gap >= 3 s), so each releases: the bar flashes once per event for as long as it flaps.
+- **Was** every event was a new burst (gap >= 3 s), so each released: the bar flashed once per event for as long as it flapped. F-16: events less than 8 s apart share one chain and one 15 s cap.
 - **Evidence** field log: 2 chains of re-apply events 3 to 8 s apart (16 s and 24 s long), 4 flashes each, longest shown
   stretch 5.6 s (check-r2-b section 1).
+
+#### D-21 | P3 | unit | GUARD | Inside a chain's 15 s each burst of the chain still releases
+- Status when built: GUARD (F-16; plan name D-NEW1).
+- **Given** a fresh `ReapplyBurst`; events at 0, 4, 8, 12 with no list held.
+- **Then** all four release (each is a burst's first event inside the chain's 15 s).
+- **Catches:** a chain rule that suppresses the burst-first release inside the cap (mutation: the release keyed on `t - last >= 8`).
+  Passes on the unfixed code too (it already released every burst), so it guards the fix against over-capping.
+
+#### D-22 | P3 | unit | GUARD | Past a chain's 15 s no activation is held off
+- Status when built: GUARD (F-16; plan name D-NEW2).
+- **Given** a fresh `ReapplyBurst`; events at 0, 4, 8, 12, 13.5 (no list held).
+- **When** `settling(at: 14.9)` and `settling(at: 15.5)`.
+- **Then** 14.9 settles; 15.5 does not (past the chain's 15 s, 2 s after the last event).
+- **Catches:** the cap applied to the release only, with `settling` still counted per burst.
+
+#### D-23 | P3 | unit | GUARD | An event 8 s or more after the previous one starts a new chain
+- Status when built: GUARD (F-16; plan name D-NEW3).
+- **Given** two fresh `ReapplyBurst`s, each with events at 0, 4, 8, 12.
+- **When** one gets an event at 20.0 (gap 8.0) and the other at 19.9 (gap 7.9), a list held at both.
+- **Then** 20.0 releases and `settling(at: 21)` is yes; 19.9 does not release (19.9 s into its chain).
+- **Catches:** a `> 8` boundary, or a chain gap that drifts from the documented 8 s.
 
 ### N — New, relaunched and re-created items (S3, S4)
 
@@ -989,7 +1010,7 @@ Notes for the round-2 fix phase (not harness work):
 | PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. **Decided: A (2026-12-13).** | T-03 |
 | PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
 | PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
-| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Field maximum burst is 8 s, so the cap never triggers on field data. Cost: past the cap a list activated mid-flap is kept through further events, so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. A user action mid-flap (click, shortcut, hover, Settings) starts a new burst: the next event releases and up to 15 s more hold-off follows. | D-15, D-16 (D-17 guards it) |
+| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Events less than 8 s apart form one chain; the 15 s counts from the chain's first event, so a display that flaps every few seconds is capped too; a burst after 8 s or more of quiet is timed as before (D-20). The cap binds on 0 of 287 field bursts and on 2 field chains of 3-8 s gaps (16 s and 24 s; 2 in 5 weeks). Cost: a dock that takes more than 15 s to bring its displays up gets no fresh re-apply for its last change (the next poll still corrects the sides); past the cap a list activated mid-flap is kept through further events, so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. A user action mid-flap (click, shortcut, hover, Settings) starts a new burst: the next event releases and up to 15 s more hold-off follows. | D-15, D-16, D-20 (D-17 guards it; D-21 to D-23 guard the chain rule) |
 
 ## 5. Batches
 

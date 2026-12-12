@@ -25,9 +25,7 @@ final class Round2B7QATests: QACase {
         for t: TimeInterval in [0, 4, 8, 12, 16, 20, 24] { rel[t] = b.event(at: t, restricted: true).release }
         evidence("given-events.txt", "screen events at t = 0,4,8,12,16,20,24 s, list held at each")
         evidence("then-release.txt", rel.sorted { $0.key < $1.key }.map { "t=\(Int($0.key)) release=\($0.value)" }.joined(separator: "\n"))
-        knownBug("D-20", "check-r2-b item 2 (field: 16 s and 24 s flap chains)") {
-            for t: TimeInterval in [16, 20, 24] { XCTAssertEqual(rel[t], false, "event at \(Int(t)) s, past 15 s of the chain, must not release the held list") }
-        }
+        for t: TimeInterval in [16, 20, 24] { XCTAssertEqual(rel[t], false, "event at \(Int(t)) s, past 15 s of the chain, must not release the held list") }
     }
 
     /// N-06: the bar read records bundles in hadItem before applyHide, and the unseen query passes it.

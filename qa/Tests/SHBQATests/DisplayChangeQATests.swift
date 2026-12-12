@@ -175,4 +175,35 @@ final class DisplayChangeQATests: QACase {
         XCTAssertFalse(release, "15.0 is the cap: a held list stays held")
         XCTAssertFalse(settling)
     }
+
+    func test_D21_insideAChainsFifteenSecondsEachBurstStillReleases() {
+        var b = ReapplyBurst()
+        var rel = [Bool]()
+        for t: TimeInterval in [0, 4, 8, 12] { rel.append(b.event(at: t, restricted: false).release) }
+        evidence("given-events.txt", "events 0, 4, 8, 12 (no list held)")
+        evidence("then-release.txt", "release = \(rel)")
+        XCTAssertEqual(rel, [true, true, true, true])
+    }
+
+    func test_D22_pastAChainsFifteenSecondsNoActivationIsHeldOff() {
+        var b = ReapplyBurst()
+        for t: TimeInterval in [0, 4, 8, 12, 13.5] { _ = b.event(at: t, restricted: false) }
+        let inside = b.settling(at: 14.9), past = b.settling(at: 15.5)
+        evidence("given-events.txt", "events 0, 4, 8, 12, 13.5 (no list held)")
+        evidence("then-settling.txt", "settling(14.9) = \(inside)\nsettling(15.5) = \(past)")
+        XCTAssertTrue(inside)
+        XCTAssertFalse(past, "15.5 is past the chain's 15 s, although the last event was 2 s ago")
+    }
+
+    func test_D23_anEventEightSecondsAfterThePreviousStartsANewChain() {
+        var a = ReapplyBurst(), c = ReapplyBurst()
+        for t: TimeInterval in [0, 4, 8, 12] { _ = a.event(at: t, restricted: false); _ = c.event(at: t, restricted: false) }
+        let gap8 = a.event(at: 20.0, restricted: true).release, settling = a.settling(at: 21)
+        let gap79 = c.event(at: 19.9, restricted: true).release
+        evidence("given-events.txt", "two bursts, events 0, 4, 8, 12; then 20.0 (gap 8.0) and 19.9 (gap 7.9), list held")
+        evidence("then-result.txt", "20.0 release = \(gap8), settling(21) = \(settling)\n19.9 release = \(gap79)")
+        XCTAssertTrue(gap8)
+        XCTAssertTrue(settling)
+        XCTAssertFalse(gap79, "7.9 s after the previous event is the same chain, 19.9 s in")
+    }
 }
