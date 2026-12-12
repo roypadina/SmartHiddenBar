@@ -56,11 +56,21 @@ func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool 
     return abs((w.frame.maxX - window.midX) - fromRight(lastMe.midX, lastMe.minY, screens: screens)) > 1
 }
 
-/// Screen-change / wake events: whether to release the bar now, and whether a delayed read is still due.
+/// Screen-change / wake events (PD-3 B): events less than 3 s apart are one burst. Release at the first event of a burst,
+/// and at any event that finds a list held again (activated mid-burst by the poll or an app launch, maybe against a stale
+/// layout). Only the burst's last event gets its read, scheduled 3 s after it.
 struct ReapplyBurst {
-    private var count = 0
-    mutating func event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int) { count += 1; return (true, count) }
-    mutating func due(_ token: Int, at: TimeInterval) -> Bool { true }
+    private var count = 0, last = -TimeInterval.infinity
+    mutating func event(at t: TimeInterval, restricted: Bool) -> (release: Bool, token: Int) {
+        defer { last = t }
+        count += 1
+        return (t - last >= 3 || restricted, count)
+    }
+    mutating func due(_ token: Int, at: TimeInterval) -> Bool { token == count }
+    /// Inside a burst's window: no activation until its trailing read.
+    func settling(at t: TimeInterval) -> Bool { t - last < 3 }
+    /// A user action ends the hold-off at once; the next event starts a new burst and releases (D-07).
+    mutating func userAction() { last = -.infinity }
 }
 
 /// Serialises bar reads: `ask` = start a read now?; `finished` = start one follow-up read now?

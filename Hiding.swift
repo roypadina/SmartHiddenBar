@@ -38,15 +38,14 @@ func restrictMenuBar(to bundles: [String], _ done: @escaping (NSObject?) -> Void
 
 extension Lister {
     /// Display changes and wake can leave MenuBarAgent with a stale layout: release, let items settle, re-apply.
-    // ponytail: fixed 1 s settle; items still parked then are allowed (fail open) until the next 5 s poll re-denies them.
+    // ponytail: 3 s after the last event of a burst (PD-3 B); items still parked then are allowed (fail open) until the next 5 s poll re-denies them.
     @objc func reapply() {
         broken = false
         updateIcon()  // UI state only: the warning triangle goes with `broken`
         guard hidden || !alwaysHidden.isEmpty else { return }
-        log("hide: re-applying after screen change / wake")
         let ev = burst.event(at: ProcessInfo.processInfo.systemUptime, restricted: assertion != nil)
-        if ev.release { stopHiding() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        if ev.release { log("hide: re-applying after screen change / wake"); stopHiding() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             if self.burst.due(ev.token, at: ProcessInfo.processInfo.systemUptime) { self.refreshHide() }
         }
     }
@@ -157,6 +156,9 @@ extension Lister {
             return log("hide: own item \(own == .notFound ? "not found" : "parked"), released")
         case .apply: break
         }
+        // A burst of screen changes is settling: no activation until its trailing read (the release branches above still run).
+        // `denied` is not updated meanwhile: reads of a stale layout teach nothing. User actions end the hold-off (`burst.userAction()`).
+        guard !burst.settling(at: ProcessInfo.processInfo.systemUptime) else { return }
         guard let me else { return }
         let items = all.compactMap { e in e.app.bundleIdentifier.map { (id: $0, frame: CGRect(x: e.x, y: e.y, width: e.width, height: e.height)) } }
         var (right, left, parked) = barSides(items, me: me, screens: BarScreen.current)

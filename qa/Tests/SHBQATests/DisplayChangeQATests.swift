@@ -32,13 +32,12 @@ final class DisplayChangeQATests: QACase {
         var b = ReapplyBurst()
         var releases = 0, reads = 0
         var tokens = [Int]()
-        func e(_ t: TimeInterval) { let r = b.event(at: t, restricted: true); tokens.append(r.token); if r.release { releases += 1 } }
+        // the first release drops the list; nothing activates in this replay, so only the first event finds one held
+        func e(_ t: TimeInterval) { let r = b.event(at: t, restricted: tokens.isEmpty); tokens.append(r.token); if r.release { releases += 1 } }
         func r(_ i: Int, _ t: TimeInterval) { if b.due(tokens[i], at: t) { reads += 1 } }
         e(0); e(0.4); e(0.9); r(0, 1.0); r(1, 1.4); e(1.5); r(2, 1.9); e(2.2); r(3, 2.5); e(2.9); r(4, 3.2); r(5, 3.9)
-        knownBug("D-03", "C4 bursts") {
-            XCTAssertEqual(releases, 1)
-            XCTAssertEqual(reads, 1)
-        }
+        XCTAssertEqual(releases, 1)
+        XCTAssertEqual(reads, 1)
     }
 
     func test_D04_singleChangeReleasesAndReads() {
@@ -68,10 +67,8 @@ final class DisplayChangeQATests: QACase {
         let t2 = b.event(at: 3.8, restricted: true)
         if b.due(t1.token, at: 4.6) { reads.append(4.6) }
         if b.due(t2.token, at: 6.8) { reads.append(6.8) }
-        knownBug("D-06", "C4 bursts; PD-3 B") {
-            XCTAssertEqual(reads.count, 1)
-            XCTAssertGreaterThanOrEqual(reads.first ?? 0, 6.8)
-        }
+        XCTAssertEqual(reads.count, 1)
+        XCTAssertGreaterThanOrEqual(reads.first ?? 0, 6.8)
     }
 
     func test_D07_everyEventWhileRestrictedReleases() {
@@ -79,5 +76,37 @@ final class DisplayChangeQATests: QACase {
         _ = b.event(at: 0, restricted: false)
         // a list is activated at t = 0.8 (poll or app launch): the next event holds a restriction
         XCTAssertTrue(b.event(at: 1.2, restricted: true).release)
+    }
+
+    func test_D10_midBurstEventWithNoListHeldDoesNotRelease() {
+        var b = ReapplyBurst()
+        XCTAssertTrue(b.event(at: 0, restricted: false).release)
+        XCTAssertFalse(b.event(at: 1.0, restricted: false).release)
+    }
+
+    func test_D11_eventsExactlyThreeSecondsApartAreTwoBursts() {
+        var b = ReapplyBurst()
+        XCTAssertTrue(b.event(at: 0, restricted: false).release)
+        XCTAssertTrue(b.event(at: 3.0, restricted: false).release)
+    }
+
+    func test_D12_noActivationUntilThreeSecondsAfterLastEvent() {
+        var b = ReapplyBurst()
+        XCTAssertFalse(b.settling(at: 0))  // a Mac that never had a screen change hides at once
+        _ = b.event(at: 0, restricted: false)
+        _ = b.event(at: 1.5, restricted: false)
+        XCTAssertTrue(b.settling(at: 4.4))
+        XCTAssertFalse(b.settling(at: 4.5))
+    }
+
+    func test_D13_userActionEndsHoldOffAndNextEventReArms() {
+        var b = ReapplyBurst()
+        _ = b.event(at: 0, restricted: false)
+        _ = b.event(at: 1.0, restricted: false)
+        XCTAssertTrue(b.settling(at: 1.1))
+        b.userAction()
+        XCTAssertFalse(b.settling(at: 1.1))
+        XCTAssertTrue(b.event(at: 1.5, restricted: true).release)
+        XCTAssertTrue(b.settling(at: 1.6))
     }
 }

@@ -438,13 +438,14 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Was** raw x was compared, so a display switch counted as a drag and the instant hide was skipped; now each side's distance from its own display's right edge is compared.
 - **Evidence** C3: 57 "own item moved" lines in the field log, 52 of them jumps of exactly one display width.
 
-#### D-03 | P2 | unit | XFAIL-C | A burst of screen-change / wake events releases the bar once and re-reads it once
-- Status when built: XFAIL-C.
-- **Given** a `ReapplyBurst` (H8); events at t = 0, 0.4, 0.9, 1.5, 2.2, 2.9 s; each event's delayed read is due 1 s
-  after it. The test replays both in time order: e, e, e, r(1.0), r(1.4), e, r(1.9), e, r(2.5), e, r(3.2), r(3.9).
+#### D-03 | P2 | unit | GUARD | A burst of screen-change / wake events releases the bar once and re-reads it once
+- Status when built: GUARD (fixed in F-4; was XFAIL-C).
+- **Given** a `ReapplyBurst` (H8); events at t = 0, 0.4, 0.9, 1.5, 2.2, 2.9 s; each event's delayed read is due 3 s
+  after it. The test interleaves events and due reads in time order. `restricted` is true only at the first event:
+  the first release drops the list and nothing in this replay activates one.
 - **When** the app asks "release now?" at each event and "read now?" at each due time.
-- **Then** exactly 1 release (the first event) and exactly 1 read (the last, at 3.9 s).
-- **Today** 6 releases and 6 reads: every event runs `stopHiding` and schedules its own read (`Hiding.swift:42-49`).
+- **Then** exactly 1 release (the first event) and exactly 1 read (the last event's, due at 5.9 s).
+- **Was** 6 releases and 6 reads (every event ran `stopHiding` and scheduled its own read); `ReapplyBurst` now counts events less than 3 s apart as one burst and only the last token is due.
 - **Evidence** C4: 770 re-apply lines in 264 bursts in the field log, 116 bursts of 3 or more, at most 9.
   The gaps here are ≤ 0.7 s, so the test holds for any window of PD-3.
 
@@ -452,7 +453,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Status when built: GUARD.
 - **Given** a fresh `ReapplyBurst`.
 - **When** one event, then its due read.
-- **Then** release = yes, read = yes (due 3 s after the event under PD-3 B; 1 s today).
+- **Then** release = yes, read = yes (due 3 s after the event under PD-3 B).
 - **Evidence** `Hiding.swift:40-49`: a display change can leave MenuBarAgent with a stale layout. Round 1: was GUARD
   with a 1 s read; PD-3 B moves the read, so the test passes the event time and asks `due` at 3 s.
 
@@ -464,13 +465,12 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** PD-3 B: one burst = events less than 3 s apart. Round 1: the H8 stub took no time, so the old version
   (2 s apart) could not tell a burst from two cycles; `ReapplyBurst.event` now takes the event time.
 
-#### D-06 | P2 | unit | XFAIL-C | Screen-change events 1–3 s apart are one burst: one trailing read
-- Status when built: XFAIL-C (added round 1, fable check A).
+#### D-06 | P2 | unit | GUARD | Screen-change events 1–3 s apart are one burst: one trailing read
+- Status when built: GUARD (fixed in F-4; added round 1, fable check A; was XFAIL-C).
 - **Given** a `ReapplyBurst`; events at t = 0, 1.6, 3.8 s (gaps 1.6 and 2.2 s).
 - **When** the app asks "read now?" at every scheduled due time.
 - **Then** exactly 1 read, at or after 3.8 + 3 s; none earlier.
-- **Today** 3 reads, 1 s after each event (`Hiding.swift:42-49`); the read at 1 s activates ~0.6 s later and the next
-  event releases it again.
+- **Was** 3 reads, 1 s after each event; the read at 1 s activated ~0.6 s later and the next event released it again. Now only the last event's read is due, 3 s after it.
 - **Evidence** C4; fable check A over the field log: 235 of 506 re-apply gaps under 3 s are 1–3 s; 91 releases threw
   away an activation ≤ 3 s old. PD-3 B.
 
@@ -495,6 +495,34 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **When** `ownItemMoved` is asked.
 - **Then** true.
 - **Catches:** a fix that treats any display switch as "not moved" (the negative of D-02); mutation run, fails. Passes on the unfixed code (raw x differs).
+
+#### D-10 | P2 | unit | GUARD | A mid-burst event with no list held does not release
+- Status when built: GUARD (added with F-4).
+- **Given** a `ReapplyBurst`; an event at t = 0 and one at t = 1.0, both with no restriction held.
+- **When** the second event is asked.
+- **Then** release = no (the first event already released).
+- **Catches:** `release` always true (the unfixed stub); mutation run, fails.
+
+#### D-11 | P2 | unit | GUARD | Events exactly 3 s apart are two bursts
+- Status when built: GUARD (added with F-4).
+- **Given** a `ReapplyBurst`; events at t = 0 and t = 3.0, none with a restriction held.
+- **When** both are asked.
+- **Then** both release: the boundary of "less than 3 s apart".
+- **Catches:** the window test written `t - last > 3`; mutation run, fails. Passes on the unfixed code (always releases), so it guards the boundary only.
+
+#### D-12 | P2 | unit | GUARD | No allow-list is activated until 3 s after a burst's last event
+- Status when built: GUARD (added with F-4).
+- **Given** a fresh `ReapplyBurst`; then events at t = 0 and t = 1.5.
+- **When** `settling(at:)` is asked: fresh at 0; after the events at 4.4 and 4.5.
+- **Then** fresh: not settling (a Mac that never had a screen change hides at once); 4.4: settling; 4.5: not.
+- **Catches:** a `last` that starts at 0 instead of -infinity (fresh would be settling); mutation run, fails. `settling` did not exist before F-4.
+
+#### D-13 | P2 | unit | GUARD | A user action during a burst activates at once, and the next event releases again
+- Status when built: GUARD (added with F-4).
+- **Given** a `ReapplyBurst`; events at t = 0 and t = 1.0.
+- **When** `userAction()` is called; then `settling(at: 1.1)`; then an event at 1.5 with a restriction held; then `settling(at: 1.6)`.
+- **Then** not settling; the event releases; settling again.
+- **Catches:** `userAction()` that does nothing; mutation run, fails. `userAction` did not exist before F-4.
 
 ### N — New, relaunched and re-created items (S3, S4)
 
@@ -628,6 +656,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** it contains `(-1..<10).contains($0.y)`; `HARNESS:` if the line is not found.
 - **Catches:** the old `$0.y < 10` filter (items on a display stacked above the primary would be cropped from the wrong strip); mutation run, fails. Fails on the unfixed code.
 
+#### X-08 | P2 | unit | GUARD | Every user entry point ends a burst's hold-off
+- Status when built: GUARD (added with F-4).
+- **Given** `main.swift` and `Settings.swift` read as text (they are not in the qa package).
+- **When** the test looks at `toggleHidden`, `toggleDisabled`, `alwaysHiddenChanged` and the `splitApps` change handler.
+- **Then** each contains `burst.userAction()`. `HARNESS:` if one is not found.
+- **Catches:** one call removed (a user hide waiting up to 3 s after a display change); mutation run, fails. Automatic callers (`rehideNow`, Notification Center close, poll, app launch) deliberately do not call it.
+
 ## 3. Harness
 
 Already there: `qa/` (SwiftPM package; `SHBCore` = links to the app's pure root files; tests in
@@ -655,7 +690,7 @@ Rules for every extraction below (H2–H10):
 | H5 | `enum HideStep { skip, release, apply }`; `hideStep(disabled:, wanted:, latched:, missing:, ncOpen:, own: OwnItem) -> (step: HideStep, latched: Bool, missing: Bool)` with `OwnItem { onBar, parked, notFound }`; `clickToggle(hidden:, latched:) -> (hidden: Bool, latched: Bool)` | `Hiding.swift:136-143`; `main.swift:175` | latch + missing bit, see F-1 | K-01: (not latched, notFound) → (`release`, latched); (latched, onBar) → (`skip`, latched) |
 | H6 | `barVisibility(_ frames: [CGRect], screens: [BarScreen]) -> [Bool]` (frames sorted by x, largest first) | the loop at `AX.swift:53-57` | on bar, and x ≥ the **first** screen's `notchMinX ?? 0`, and midpoint ≤ the previous frame's x | V-02: false, false, true. V-03: true, true, true. V-04: A false |
 | H7 | `ownItemMoved(window: CGRect, lastMe: CGRect, screens:) -> Bool` (`window` = our status window's AppKit frame, `lastMe` = our AX frame of the last read) | the condition at `Hiding.swift:91` | `abs(window.midX − lastMe.midX) > 1`; the rest of `window` and `screens` unused today | D-02: true |
-| H8 | `struct ReapplyBurst`: `mutating event() -> (release: Bool, token: Int)`, `mutating due(_ token: Int) -> Bool` (read now?) | `Hiding.swift:47-48`: `stopHiding()` when `release`; the delayed block calls `refreshHide()` when `due(token)` | today: `release` always true, `due` always true | D-03: 6 releases, 6 reads |
+| H8 | `struct ReapplyBurst`: `mutating event() -> (release: Bool, token: Int)`, `mutating due(_ token: Int) -> Bool` (read now?) | `Hiding.swift:47-50`: `stopHiding()` when `release`; the delayed block calls `refreshHide()` when `due(token)` | was: `release` always true, `due` always true (F-4: see H8b) | D-03: 6 releases, 6 reads |
 | H9 | `parseShortcut(_ s: String?) -> (key: Int, mods: Int)?`; `legacyBarShortcut(_ preset: String?) -> String` (`"key:mods"`, `""` = off) | the body of `Shortcut.init?` (`Shortcuts.swift:17-19`), which calls it; the preset table in `migrate` (`Shortcuts.swift:71-73`), which calls it | same checks, same table; `Shortcut`, `keyName` and `HotKeys` stay in `Shortcuts.swift` | — |
 | H10 | `freshApps(_ ids: [String], known: [String]?) -> (known: [String], fresh: Set<String>)`; `nextSeen(_ seen:, listed:, onBar:, alive: Set<pid_t>, ownFound: Bool) -> Set<pid_t>`; `clickAction(mode:, hidden:, barUp:, anyOffBar:) -> ClickAction`; `isOffBar(visible:, bundle:, hidden:, disabled:, denied:, restricted:, always:) -> Bool`; `mayRetakeFront(done:, elapsed:, sinceInput:, regular:, windowVisible:) -> Bool` | `Hiding.swift:66-70`; `Hiding.swift:123`; `main.swift:364-371`; `main.swift:504-507`; `Settings.swift:234` | `nextSeen` today = `seen ∪ onBar`, cut to `alive`; `listed` and `ownFound` unused | N-02: {10} stays seen |
 
@@ -666,7 +701,7 @@ Notes for the fix phase (not harness work):
 - A K-01 fix must keep K-02, K-03 and K-04 green, and should not write one log line per poll while the screen is locked.
 
 | H11 | `struct ReadGate { mutating func ask() -> Bool; mutating func finished() -> Bool }` (`ask` = start a read now?; `finished` = start one follow-up now?) | `readAndHide` entry and its completion (`Hiding.swift`) | today: `ask` always true, `finished` always false | T-05: 4 reads start |
-| H8b | `ReapplyBurst.event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int)`, `due(_ token:, at:) -> Bool` | H8 | today: release always true, due always true (the call site keeps its 1 s delay) | D-06: 3 reads |
+| H8b | `ReapplyBurst.event(at: TimeInterval, restricted: Bool) -> (release: Bool, token: Int)`, `due(_ token:, at:) -> Bool` | H8 | was: release always true, due always true; now (F-4) 3 s bursts, plus `settling(at:)` and `userAction()`; the call site delay is 3 s | D-06: 3 reads |
 
 ## 4. Product decisions
 

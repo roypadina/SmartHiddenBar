@@ -174,6 +174,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleHidden() {
+        burst.userAction()
         guard !disabled else { return }
         let click = clickToggle(hidden: hidden, latched: broken)  // after a failure the click retries instead of flipping
         if click.hidden != hidden { hidden = click.hidden }
@@ -304,10 +305,12 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Settings changed the always-hidden list: re-apply in whichever state we're in.
     func alwaysHiddenChanged() {
+        burst.userAction()
         if !hidden && alwaysHidden.isEmpty { stopHiding() } else { hideNow() }
     }
 
     @objc func toggleDisabled() {
+        burst.userAction()
         disabled.toggle()
         broken = false
         log(disabled ? "disabled" : "enabled")

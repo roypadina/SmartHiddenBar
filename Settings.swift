@@ -81,7 +81,7 @@ struct SettingsView: View {
                 Picker("Apps on both sides of the icon", selection: $splitApps) {
                     Text("Show").tag("show")
                     Text("Hide").tag("hide")
-                }.onChange(of: splitApps) { if lister.hidden { lister.hideNow() } }
+                }.onChange(of: splitApps) { lister.burst.userAction(); if lister.hidden { lister.hideNow() } }
             } header: { Text("General") } footer: {
                 Text("macOS hides whole apps, so an app with icons on both sides of the SmartHiddenBar icon shows or hides all of them together.")
                     .foregroundStyle(.secondary)

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- After a display change or wake, the menu bar no longer flickers between shown and hidden several times: items stay shown until the displays settle, then hide once, about 3 seconds after the last change (a single change used to keep them shown about 1 second). Hiding by click or shortcut still applies at once.
 - SmartHiddenBar no longer crashes now and then when displays are plugged in, rearranged or wake from sleep.
 - Hiding now comes back on its own after the lock screen or display sleep; it used to stay off, with a warning icon, until you clicked the SmartHiddenBar icon.
 - With a second display: the icon bar and the cycle click now judge each display's own menu bar (its notch, its items). A display left of the main one no longer makes every item count as hidden, and an app with an out-of-date position is no longer hidden or shown by mistake.

@@ -50,4 +50,14 @@ final class SourceGuardQATests: QACase {
         XCTAssertNotNil(line, "HARNESS: captureIcons filter line not found, scan broken")
         XCTAssertTrue(line?.contains("(-1..<10).contains($0.y)") ?? false, "captureIcons filter must keep the primary bar's y band")
     }
+
+    func test_X08_everyUserEntryPointEndsTheBurstHoldOff() {
+        for (file, marker, isFunc) in [("main.swift", "func toggleHidden", true), ("main.swift", "func toggleDisabled", true),
+                                       ("main.swift", "func alwaysHiddenChanged", true), ("Settings.swift", ".onChange(of: splitApps)", false)] {
+            let src = appSource(file)
+            guard let i = src.firstIndex(where: { $0.contains(marker) }) else { XCTFail("HARNESS: \(marker) not found"); continue }
+            let body = isFunc ? [src[i]] + src[(i + 1)...].prefix(while: { !$0.contains("func ") }).prefix(6) : [src[i]]
+            XCTAssertTrue(body.contains { $0.contains("burst.userAction()") }, "\(marker) must call burst.userAction()")
+        }
+    }
 }
