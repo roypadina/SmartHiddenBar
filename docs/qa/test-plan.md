@@ -97,7 +97,7 @@ step a no-op.
 - I8. No test and no usage report carries another app's name, bundle id or path (test ids are `com.example.*`).
 - I9. (round 2) No Accessibility query that can land on our own status item, and no `NSScreen` read, runs off the main
   thread: a hit test is never sent to a point over our own icon, an element whose pid is ours is never queried off main,
-  and the screen list is captured on main before a read leaves it. *(Suspected open: T-08, T-09, T-10.)*
+  and the screen list is captured on main before a read leaves it. *(Since F-10: T-08 to T-12.)*
 
 ## 2. Scenario catalogue
 
@@ -383,6 +383,7 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
   starts a new burst, D-13).
 - **Also check** the log has no `own item not found, released` line while the screen is unlocked and in use, and that
   `hide: active` / own-item-not-found pairs (activation, then not found, then activation again) occur at most once per 5 s.
+- **Also check (F-10, Roy, real Mac):** with click-empty-bar and hover-reveal on, click and hover the bar right next to our icon on both displays (active and inactive bar) while unplugging a display: no crash report, and an empty-bar click 30 pt away still toggles. With Settings open and frontmost, click and hover the empty bar: nothing happens (by design, T-12) and no crash report; close Settings and both work again.
 - **Evidence** C2 (crash inside a 4-event burst) and C4.
 
 Round 2 (T-08 to T-10): the rest of the C2 class. The crash proved that an Accessibility query for our own pid is answered
@@ -394,45 +395,60 @@ at the three call sites and the two `extras()` callers (source guards). What it 
 system-wide hit test over our own icon in-process (fable check B: unverified). The contract avoids that question by never
 asking it: no hit test at a point over our own icon, and no attribute read of an element whose pid is ours off main.
 
-#### T-08 | P1 | unit | XFAIL-S | A bar hit-test point over our own icon is never sent to Accessibility
-- Status when built: XFAIL-S. Needs harness H12.
+#### T-08 | P1 | unit | GUARD | A bar hit-test point over our own icon is never sent to Accessibility
+- Status when built: XFAIL-S; GUARD since F-10. Needs harness H12.
 - Given: our status window's AppKit frame `(1100, 958, 22, 24)` (main reads it before the hit test leaves main).
 - When: `clearOfOwnIcon` (H12) is asked for (a) `(1111, 970)` (centre of our icon), (b) `(1100, 970)` (its left edge),
   (c) `(1105, 970)` (the +20 pt `whenOverEmptyBar` probe of a pointer on bare bar at 1085), (d) `(1150, 970)` (28 pt
   right of our icon's right edge), (e) `(1111, 970)` with no status window (nil).
-- Then: (a), (b), (c) false; (d), (e) true. (a)–(c) sit in `knownBug("T-08", "fable check B F-2 residual")`; (d), (e)
-  outside it (a fix must not drop probes that are clear of us).
-- Today: no such check; every probe is hit-tested off main, and the comment at `main.swift:293` ("over our own icon it is
-  answered by our main thread") states the belief the C2 crash proved wrong. H12's stub answers true for every point.
+- Then: (a), (b), (c) false; (d), (e) true. (d), (e) keep a fix from
+  dropping probes that are clear of us.
+- Was: no such check; every probe was hit-tested off main, and the comment at `main.swift:293` ("over our own icon it is
+  answered by our main thread") stated the belief the C2 crash proved wrong. F-10 gives `clearOfOwnIcon` its real body.
 - Evidence: C2 crash stack (own-pid `AXUIElementCopyAttributeValue` → `NSAccessibilityMockStatusBarItem` on a background
   queue); `whenOverEmptyBar` probes ±20 pt around the pointer, so a click on bare bar next to our icon probes our icon,
   then reads `kAXRoleAttribute` of the hit element off main (`main.swift:299-300`). Invariant I9.
 
-#### T-09 | P1 | unit | XFAIL-S | Every bar hit test skips points over our own icon and never queries our own element off main
-- Status when built: XFAIL-S.
+#### T-09 | P1 | unit | GUARD | Every bar hit test skips points over our own icon and never queries our own element off main
+- Status when built: XFAIL-S; GUARD since F-10.
 - Given: `main.swift` and `SupportPrompt.swift` read as text (they are not in the qa package).
 - When: the test finds every function that calls `AXUIElementCopyElementAtPosition(` (`clockClicked`, `whenOverEmptyBar`,
   `revealedBarClick`; `HARNESS:` if it finds fewer than 3).
 - Then: each reads `status.button?.window?.frame` on a line before its `DispatchQueue.global`, and calls `clearOfOwnIcon(`
   on a line before its `AXUIElementCopyElementAtPosition(`; `clockClicked` and `whenOverEmptyBar` (they read attributes
-  of the hit element) also compare `pid(` with `getpid()` before their first `text(`. The whole assert block sits in
-  `knownBug("T-09", "fable check B F-2 residual")`.
-- Today: none of the three markers is present.
+  of the hit element) also compare `pid(` with `getpid()` before their first `text(`. The pid check is wiring only: it needs a
+  live AX element to run.
+- Was: none of the three markers was present.
 - Evidence: fable check B § F-2; reviews (F-2 should 1, 2c14883 should). A `revealedBarClick` hit reads only the pid
   (`AXUIElementGetPid`, from the element ref), so it needs no pid check.
 
-#### T-10 | P1 | unit | XFAIL-S | The screen list a bar read uses is captured on the main thread
-- Status when built: XFAIL-S.
+#### T-10 | P1 | unit | GUARD | The screen list a bar read uses is captured on the main thread
+- Status when built: XFAIL-S; GUARD since F-10.
 - Given: `AX.swift`, `Hiding.swift` and `Icons.swift` read as text.
 - When: the test looks at the `func extras(` body, the `func readAndHide` body and the `func captureIcons` body.
 - Then: `extras` takes `screens:` as a parameter and its body has no `BarScreen.current` and no `NSScreen`; in
   `readAndHide`, `BarScreen.current` appears on a line before `DispatchQueue.global`; in `captureIcons`, it appears on a
-  line before `SCShareableContent`. `HARNESS:` if a function is not found. Asserts in `knownBug("T-10", "review F-5 should 3")`.
-- Today: `extras()` reads `BarScreen.current` (`NSScreen.screens`, `auxiliaryTopRightArea`) at `AX.swift:53`, called on the
-  read queue (`Hiding.swift:115`) and in the ScreenCaptureKit callback (`Icons.swift:44`).
+  line before `SCShareableContent`. `HARNESS:` if a function is not found.
+- Was: `extras()` read `BarScreen.current` (`NSScreen.screens`, `auxiliaryTopRightArea`) at `AX.swift:53`, called on the
+  read queue (`Hiding.swift:115`) and in the ScreenCaptureKit callback (`Icons.swift:44`); now `extras(screens:)`, captured on main.
 - Evidence: the C2 crash happened while main was in `_NSCGSDisplayConfigurationUpdate` (the screen list being rebuilt);
   F-5 added `.frame` reads on the same objects off main (review of 22f144d, should 3). Suspected from code, not proven
   for `NSScreen`. Invariant I9.
+
+#### T-11 | P1 | unit | GUARD | A pointer on the top pixel row over our own icon is not hit-tested either
+- Status when built: GUARD (F-10).
+- Given: our status window's AppKit frame `(1100, 958, 22, 24)` (top of the primary screen at 982).
+- When: `clearOfOwnIcon` is asked for (a) `(1111, 982)` (pointer at the screen's top edge: `mouseLocation.y == frame.maxY`),
+  (b) `(1111, 990)` (9 pt above the window: another display stacked above).
+- Then: (a) false, (b) true.
+- **Catches:** a plain `contains` (no vertical slack: the most common pointer position over the bar is hit-tested; mutation: drop the `insetBy`) and a slack so wide that a display stacked above loses its clicks.
+
+#### T-12 | P1 | unit | GUARD | Bar hit tests are skipped while our own window is front
+- Status when built: GUARD (F-10).
+- Given: `main.swift` and `SupportPrompt.swift` read as text.
+- When: the test finds `clockClicked`, `whenOverEmptyBar`, `revealedBarClick` (each calls `AXUIElementCopyElementAtPosition(`).
+- Then: each has a line with `NSApp.isActive` and `return` before its first `DispatchQueue.global` line.
+- **Catches:** deleting the `guard !NSApp.isActive else { return }` line of any of the three (mutation): while Settings or the update window is front the active menu bar is ours, so every hit test lands on our own process, which the C2 contract forbids off main; running them on main instead would let main wait on other processes. Cost: click-empty-bar and hover-reveal do nothing while our Settings window is front.
 
 ### V — Which items count as visible (S2)
 
@@ -880,7 +896,7 @@ U-02 and X-12 are source guards on `appSource(…)` (H1).
 
 | # | Piece | Replaces | Shape | Today's answer for the XFAIL input |
 |---|---|---|---|---|
-| H12 | `clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool` in `HideRules.swift` (AppKit coordinates; `own` = our status window's frame, read on main) | nothing yet: a new decision, so the harness adds only the stub; no call site changes (T-09 stays red until the fix wires it) | stub: `true` for every point | T-08 (a)–(c): true |
+| H12 | `clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool` in `HideRules.swift` (AppKit coordinates; `own` = our status window's frame, read on main) | nothing yet: a new decision (wired by F-10) | was a stub (`true` for every point); now not inside our window frame inset by 1 pt vertically | T-08 (a)–(c): was true |
 | H13 | `cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool` in `HideRules.swift` | the condition in `iconWindow` (`SupportPrompt.swift:171-172`), which calls it with `lastMe` and `BarScreen.current` | today: `me` on a bar by `onBar(me.minY, screens:)` and `me.minX ≥ screens.first?.notchMinX ?? 0` | X-11 (a): false; (b): true |
 | H14 | `staleCopies(me: String, resolved: String?, copies: [String]) -> [String]` in `HideRules.swift` (paths already resolved) | the `if ls != me, me.hasPrefix("/Applications/")` test and the `where` filter in `checkLocation` (`main.swift:153-154`), which loops over its result | `resolved != me && me` in `/Applications/` → `copies` minus `me`; else [] | — (GUARD) |
 | H15 | `unseenBundles(_:seen:hadItem: Set<String> = [])` in `AX.swift` | its signature; the caller (`unseenNow`) passes nothing yet | `hadItem` unused | N-04: `com.apple.example.menu` not in the result |
@@ -924,3 +940,4 @@ Round 1 amendment (fable check A): + D-06, D-07, G-05, G-06, K-06, T-05 (batch B
 Totals: 45 scenarios. Scheduled: 41 (GUARD 24, XFAIL-C 5, XFAIL-S 7, DECISION 5). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).
 Round 2 amendment (fable check B, reviews): PD-2 decided A (T-03 flips with its fix); PD-5 added (B); + T-08, T-09, T-10, D-15, D-16, D-17, D-18, X-11, X-12; N-04, U-02, X-05 built (all batch B6); T-04 check text allows one extra re-apply line per user action.
 Totals (round 2): 76 scenarios. Built: 75 (all but T-04; B6 included). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
+Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-08, T-09, T-10 are GUARD since F-10.

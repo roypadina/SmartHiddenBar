@@ -81,12 +81,18 @@ final class SettledReadQATests: QACase {
         evidence("given-own-frame.txt", "own status window (AppKit) = \(own)\nprobes: \(probes.map { "\($0.0)=\($0.1)" })")
         let got = probes.map { clearOfOwnIcon($0.1, own: $0.2) }
         evidence("then-clear.txt", zip(probes, got).map { "\($0.0.0): \($0.1)" }.joined(separator: "\n"))
-        knownBug("T-08", "fable check B F-2 residual") {
-            XCTAssertFalse(got[0], "centre of our icon is hit-tested")
-            XCTAssertFalse(got[1], "left edge of our icon is hit-tested")
-            XCTAssertFalse(got[2], "+20 pt probe over our icon is hit-tested")
-        }
+        XCTAssertFalse(got[0], "centre of our icon is hit-tested")
+        XCTAssertFalse(got[1], "left edge of our icon is hit-tested")
+        XCTAssertFalse(got[2], "+20 pt probe over our icon is hit-tested")
         XCTAssertTrue(got[3])
         XCTAssertTrue(got[4])
+    }
+
+    func test_T11_pointerOnTheTopPixelRowOverOurIconIsNotHitTestedEither() {
+        let own = CGRect(x: 1100, y: 958, width: 22, height: 24)
+        let top = clearOfOwnIcon(CGPoint(x: 1111, y: 982), own: own), above = clearOfOwnIcon(CGPoint(x: 1111, y: 990), own: own)
+        evidence("then-clear.txt", "top row (1111, 982): \(top)\n9 pt above (1111, 990): \(above)")
+        XCTAssertFalse(top, "a pointer at the screen's top edge (y == frame.maxY) over our icon is hit-tested")
+        XCTAssertTrue(above, "a display stacked above must keep its clicks")
     }
 }

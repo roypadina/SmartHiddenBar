@@ -111,8 +111,9 @@ extension Lister {
     /// Runs only while holding the read gate (taken in `refreshHide`; never `ask` here: the retry would be refused and the gate never released).
     /// Every exit calls `readDone`. The retries do not re-check AXIsProcessTrusted (at most 2 after a revoke; harmless).
     func readAndHide(tries: Int) {
+        let screens = BarScreen.current  // NSScreen on main only (I9)
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let (all, me) = settledRead(extras, ownFrame) else {
+            guard let (all, me) = settledRead({ extras(screens: screens) }, ownFrame) else {
                 return DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     guard tries > 1 else { log("hide: own item kept moving during the read, list unchanged"); return self.readDone() }
                     self.readAndHide(tries: tries - 1)

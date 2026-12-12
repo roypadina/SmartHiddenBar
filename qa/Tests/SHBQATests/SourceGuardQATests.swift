@@ -46,7 +46,7 @@ final class SourceGuardQATests: QACase {
     }
 
     func test_X07_iconCaptureCropsOnlyThePrimaryBar() {
-        let line = appSource("Icons.swift").first { $0.contains("let items = extras()") }
+        let line = appSource("Icons.swift").first { $0.contains("let items = extras(") }
         XCTAssertNotNil(line, "HARNESS: captureIcons filter line not found, scan broken")
         XCTAssertTrue(line?.contains("(-1..<10).contains($0.y)") ?? false, "captureIcons filter must keep the primary bar's y band")
     }
@@ -116,7 +116,7 @@ final class SourceGuardQATests: QACase {
         }
         evidence("given-functions.txt", report.joined(separator: "\n"))
         evidence("then-problems.txt", problems.isEmpty ? "none" : problems.joined(separator: "\n"))
-        knownBug("T-09", "fable check B F-2 residual") { XCTAssertTrue(problems.isEmpty, problems.joined(separator: "; ")) }
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "; "))
     }
 
     func test_T10_screenListOfABarReadIsCapturedOnTheMainThread() {
@@ -130,12 +130,23 @@ final class SourceGuardQATests: QACase {
         let reads = ex.dropFirst().contains { $0.contains("BarScreen.current") || $0.contains("NSScreen") }
         let rhOk = before(rh, "DispatchQueue.global"), ciOk = before(ci, "SCShareableContent")
         evidence("then-checks.txt", "extras takes screens: \(sig)\nextras body reads BarScreen.current / NSScreen: \(reads)\nreadAndHide captures before global: \(rhOk)\ncaptureIcons captures before SCShareableContent: \(ciOk)")
-        knownBug("T-10", "review F-5 should 3") {
-            XCTAssertTrue(sig, "extras must take screens:")
-            XCTAssertFalse(reads, "extras must not read BarScreen.current / NSScreen")
-            XCTAssertTrue(rhOk, "readAndHide must capture BarScreen.current before DispatchQueue.global")
-            XCTAssertTrue(ciOk, "captureIcons must capture BarScreen.current before SCShareableContent")
+        XCTAssertTrue(sig, "extras must take screens:")
+        XCTAssertFalse(reads, "extras must not read BarScreen.current / NSScreen")
+        XCTAssertTrue(rhOk, "readAndHide must capture BarScreen.current before DispatchQueue.global")
+        XCTAssertTrue(ciOk, "captureIcons must capture BarScreen.current before SCShareableContent")
+    }
+
+    func test_T12_barHitTestsAreSkippedWhileOurOwnWindowIsFront() {
+        let hit = "AXUIElementCopyElementAtPosition("
+        var report: [String] = [], problems: [String] = []
+        for (file, m) in [("main.swift", "clockClicked"), ("main.swift", "whenOverEmptyBar"), ("SupportPrompt.swift", "revealedBarClick")] {
+            guard let b = funcBody(appSource(file), m + "("), b.contains(where: { $0.contains(hit) }) else { XCTFail("HARNESS: \(m) with a hit test not found"); continue }
+            let skip = b.firstIndex { $0.contains("NSApp.isActive") && $0.contains("return") }, global = b.firstIndex { $0.contains("DispatchQueue.global") }
+            report.append("\(m): skip@\(skip.map(String.init) ?? "-") global@\(global.map(String.init) ?? "-")")
+            if !(skip != nil && global != nil && skip! < global!) { problems.append("\(m): no `NSApp.isActive ... return` guard before the hop to the hit-test queue") }
         }
+        evidence("then-skips.txt", report.joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: "; "))
     }
 
     func test_U02_unchangedAllowListReHideStillCountsAsATidyUp() {

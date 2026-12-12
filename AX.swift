@@ -39,7 +39,7 @@ func items(of app: NSRunningApplication) -> [Extra] {
     }
 }
 
-func extras() -> [Extra] {
+func extras(screens: [BarScreen]) -> [Extra] {
     // Each query is a ~20 ms IPC round trip (300 ms on a timeout) for ~130 processes: ask them all in parallel.
     let apps = NSWorkspace.shared.runningApplications.filter { $0.processIdentifier != getpid() }
     var per = [[Extra]](repeating: [], count: apps.count)
@@ -50,7 +50,7 @@ func extras() -> [Extra] {
     // Hidden = left of the notch, or overlapping its right-hand neighbour past its midpoint (macOS stacks overflow items there),
     // or parked off the bar (macOS 27 moves items it hides — e.g. via an allow-list — to ≈(0, screen bottom)).
     var result = all
-    let visible = barVisibility(all.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }, screens: BarScreen.current)
+    let visible = barVisibility(all.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }, screens: screens)
     for i in result.indices { result[i].isVisible = visible[i] }
     return result
 }

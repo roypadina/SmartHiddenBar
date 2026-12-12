@@ -46,14 +46,15 @@ extension Lister {
     }
 
     /// A left click on the real menu bar while revealed counts as use if it hit an item hiding keeps off the bar.
-    /// AX hit test off main, like `clockClicked`.
+    /// AX hit test off main, like `clockClicked`: never at a point over our own icon, skipped while our window is front.
     func revealedBarClick() {
-        guard case .revealed = tidy else { return }
-        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0
+        guard case .revealed = tidy, !NSApp.isActive else { return }
+        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame
         let revealed = denied.subtracting(alwaysHidden)
         DispatchQueue.global(qos: .userInteractive).async {
             var el: AXUIElement?
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
+            guard clearOfOwnIcon(p, own: own),
+                  AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
                   let el, let b = NSRunningApplication(processIdentifier: pid(el))?.bundleIdentifier, revealed.contains(b)
             else { return }
             DispatchQueue.main.async { self.tidyUsed() }

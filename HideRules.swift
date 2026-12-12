@@ -139,8 +139,8 @@ func mayRetakeFront(done: Bool, elapsed: TimeInterval, sinceInput: TimeInterval,
 }
 
 /// Whether an AX hit-test point (AppKit coordinates) is clear of our own status window `own` (read on main), so the
-/// hit test cannot land on our own item. Stub: every point is clear (T-08 stays red until the fix wires it).
-func clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool { true }
+/// hit test cannot land on our own item. 1 pt of vertical slack: a pointer on the screen's top row reports y = frame.maxY.
+func clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool { !(own?.insetBy(dx: 0, dy: -1).contains(p) ?? false) }
 
 /// The Ko-fi card anchors on our icon only while macOS shows it: AX frame `me` on a bar, right of the first display's notch.
 func cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool {

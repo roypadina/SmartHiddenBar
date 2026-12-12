@@ -253,11 +253,14 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var ncOpen = false  // restriction lifted for Notification Center; applyHide waits
 
     func clockClicked() {
-        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0
+        guard !NSApp.isActive else { return }  // our window is front: the menu bar is ours, and no AX hit test of our own process (C2)
+        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame
         DispatchQueue.global(qos: .userInteractive).async {
             var el: AXUIElement?
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
-                  let el, text(el, kAXIdentifierAttribute) == "com.apple.menuextra.clock" else { return }
+            guard clearOfOwnIcon(p, own: own),
+                  AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
+                  let el, pid(el) != getpid(),
+                  text(el, kAXIdentifierAttribute) == "com.apple.menuextra.clock" else { return }
             DispatchQueue.main.async { [self] in
                 guard assertion != nil, !ncOpen else { return }
                 log("clock: lifting the restriction for Notification Center")
@@ -292,13 +295,17 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Runs `action` on main if the pointer is over bare menu bar (AX role AXMenuBar, not a menu title or an item)
     /// and 20 pt either side is bare too: the gaps between icons (up to 16 pt measured) also report AXMenuBar.
-    /// The hit test runs off main: over our own icon it is answered by our main thread.
+    /// Off main, so never at a point over our own icon and never an attribute read of our own element (C2; I9).
+    /// Inert while our own window is front (Settings): the menu bar is ours then, and main never waits on a read.
     func whenOverEmptyBar(_ action: @escaping () -> Void) {
-        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0  // AX: origin top-left of the primary screen
+        guard !NSApp.isActive else { return }
+        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame  // AX: origin top-left of the primary screen
         DispatchQueue.global(qos: .userInteractive).async {
             let bare = [-20.0, 0, 20].allSatisfy { dx in
                 var el: AXUIElement?
-                return AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x + dx), Float(top - p.y), &el) == .success
+                return clearOfOwnIcon(CGPoint(x: p.x + dx, y: p.y), own: own)
+                    && AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x + dx), Float(top - p.y), &el) == .success
+                    && el.map { pid($0) != getpid() } == true
                     && el.map { text($0, kAXRoleAttribute) } == kAXMenuBarRole
             }
             if bare { DispatchQueue.main.async(execute: action) }
@@ -635,7 +642,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-feedback") {
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)  // a menu press blocks until the menu closes
 
 if CommandLine.arguments.contains("--list") {
-    for e in extras() { print(e.isVisible ? "visible" : "hidden ", Int(e.x), e.name) }
+    for e in extras(screens: BarScreen.current) { print(e.isVisible ? "visible" : "hidden ", Int(e.x), e.name) }
     exit(0)
 }
 
