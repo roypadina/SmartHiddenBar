@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hiding now comes back on its own after the lock screen or display sleep; it used to stay off, with a warning icon, until you clicked the SmartHiddenBar icon. The same now holds when the icon is briefly reported off the menu bar after a display change or wake.
 - With a second display: the icon bar and the cycle click now judge each display's own menu bar (its notch, its items). A display left of the main one no longer makes every item count as hidden, and an app with an out-of-date position is no longer hidden or shown by mistake.
 - Items next to the SmartHiddenBar icon no longer flip between hidden and shown when a nearby item changes width by a single point.
+- A macOS menu bar item that restarts while items are hidden (for example after a system component relaunches) comes back on the menu bar instead of staying gone until SmartHiddenBar restarts.
 - With two displays, hiding no longer lags for a moment after the active menu bar switches to the other display.
 
 ### Changed

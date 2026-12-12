@@ -58,6 +58,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var denied = Set<String>()  // bundles seen on the bar left of us; parked bundles NOT in here are allowed (fail open)
     var osParked: [pid_t: Date] = [:]  // parked although allowed, since when; .distantPast = logged as macOS-hidden (applyHide)
     var lsChecked = Set<pid_t>()  // allowed processes checked against MenuBarAgent's /Applications rule (applyHide)
+    var hadItem = Set<String>()  // bundles that showed an item on the bar this launch (never cleared): Apple ones are allowed again when they relaunch (`unseenBundles`)
     var seenPids = Set<pid_t>()  // processes that have shown an item on the bar (readAndHide); the rest are allowed (`unseenBundles`)
     var shownNew = Set<String>()  // new apps kept shown while hiding until the next hide (Settings › New menu bar apps = Shown)
     var appsWatch: NSKeyValueObservation?  // runningApplications: LSUIElement apps get no didLaunch notification

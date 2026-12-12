@@ -119,7 +119,8 @@ func menuBarCanShow(running: URL?, resolved: URL?) -> Bool {
 /// Bundles the allow-list keeps on the bar, before the always-hidden list. An item created while its app is off the list is
 /// never placed and never shows up in AX (relaunch repro 2026-11-04), so we would never see it to allow it: known menu bar
 /// apps (`knownApps`) are allowed ahead, running or not, unless seen left of us.
-// shortcut: knownApps skips com.apple.* bundles, so a relaunched Apple menu extra still needs our restart; add them if reported.
+// shortcut: knownApps skips com.apple.* bundles; an Apple menu extra that showed an item this launch (`hadItem`) is allowed again by
+// `unseenBundles` when it relaunches, one that showed none before our restart is not; add them if reported.
 func visibleBundles(hidden: Bool, right: Set<String>, left: Set<String>, parked: Set<String>, known: Set<String>,
                     denied: Set<String>) -> Set<String> {
     hidden ? right.union(parked.union(known).subtracting(denied)) : right.union(left).union(parked).union(known)
@@ -129,9 +130,11 @@ func visibleBundles(hidden: Bool, right: Set<String>, left: Set<String>, parked:
 /// An item reaches the bar and the AX tree only while its bundle is allowed, and stays listed once seen even if hidden later
 /// (live probes 2026-12-11), so a never-allowed item (a new install, a relaunched always-hidden or left app) was invisible
 /// to us and to the user for good. Per bundle over all its pids (Espanso, OneDrive run an item-less sibling); nil path
-/// counts, since a nil bundleURL isn't proof it runs outside /Applications. Elsewhere MenuBarAgent never shows it anyway.
+/// counts, since a nil bundleURL isn't proof it runs outside /Applications. Elsewhere MenuBarAgent never shows it anyway,
+/// except an Apple menu extra that showed an item this launch (`hadItem`): it lives outside /Applications and relaunches
+/// (non-Apple bundles outside /Applications cannot show while hiding: PD-4 A).
 func unseenBundles(_ running: [(id: String, path: String?, pid: pid_t)], seen: Set<pid_t>, hadItem: Set<String> = []) -> Set<String> {
-    let candidates = running.filter { $0.path.map { $0.hasPrefix("/Applications/") } ?? true }
+    let candidates = running.filter { ($0.id.hasPrefix("com.apple.") && hadItem.contains($0.id)) || ($0.path.map { $0.hasPrefix("/Applications/") } ?? true) }
     let seenIds = Set(running.filter { seen.contains($0.pid) }.map(\.id))
     return Set(candidates.map(\.id)).subtracting(seenIds)
 }

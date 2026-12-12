@@ -80,7 +80,7 @@ extension Lister {
         let running = NSWorkspace.shared.runningApplications.compactMap { a in
             a.bundleIdentifier.map { (id: $0, path: a.bundleURL?.standardizedFileURL.path, pid: a.processIdentifier) }
         }
-        return unseenBundles(running, seen: seenPids)
+        return unseenBundles(running, seen: seenPids, hadItem: hadItem)
     }
 
     /// Apply at once from the last inventory (the 5 s poll keeps it fresh), then re-read to catch anything that moved.
@@ -132,6 +132,7 @@ extension Lister {
                 let alive = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
                 self.seenPids = nextSeen(self.seenPids, listed: Set(all.map(\.app.processIdentifier)),
                                          onBar: Set(all.filter { onBar($0.y) }.map(\.app.processIdentifier)), alive: alive, ownFound: me != nil)
+                self.hadItem.formUnion(all.filter { onBar($0.y) }.compactMap(\.app.bundleIdentifier))
                 self.noteNewApps(all)
                 self.applyHide(all, me)
                 if changed { NotificationCenter.default.post(name: inventoryChanged, object: nil) }  // Settings' app list

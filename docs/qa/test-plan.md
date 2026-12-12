@@ -688,20 +688,27 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Evidence** the field log shows items leaving AX as a group on lock / display sleep. Forgetting them there would
   allow every hidden app for one poll after each unlock. Guards any fix for N-02.
 
-#### N-04 | P2 | unit | XFAIL-S | An Apple menu extra that relaunches while hiding is allowed again
-- Status when built: XFAIL-S (batch B6, round 2). Needs harness H15.
+#### N-04 | P2 | unit | GUARD | An Apple menu extra that relaunches while hiding is allowed again
+- Status when built: XFAIL-S (batch B6, round 2); GUARD since F-12. Needs harness H15.
 - Given: running `com.apple.example.menu` from `/System/Applications/Example.app` with pid 21 (relaunched: pid 21 not
   seen), and `com.apple.example.agent` from `/System/Library/CoreServices/Agent.app` with pid 22 (never had an item);
   bundles that showed an item earlier this launch (`hadItem`) = {`com.apple.example.menu`}.
 - When: `unseenBundles(running, seen: [], hadItem:)` (H15) runs.
-- Then: `com.apple.example.menu` is in the result (in `knownBug("N-04", "forensics S4")`); `com.apple.example.agent` is
-  not (outside `knownBug`: an Apple process that never showed an item must not join the list, or the list would change
+- Then: `com.apple.example.menu` is in the result; `com.apple.example.agent` is
+  not (an Apple process that never showed an item must not join the list, or the list would change
   with every Apple background app that starts or quits).
-- Today: only `/Applications/` or nil paths are candidates (`AX.swift:133-137`), and `knownApps` skips `com.apple.*`
-  (`freshApps`), so a relaunched Apple menu extra that was denied or always-hidden is never placed again, not even while
-  shown, until our restart (documented at `AX.swift:122`). No loss seen in the field log.
+- Was: only `/Applications/` or nil paths were candidates (`AX.swift:133-137`), and `knownApps` skips `com.apple.*`
+  (`freshApps`), so a relaunched Apple menu extra that was denied or always-hidden was never placed again, not even while
+  shown, until our restart. F-12: a `com.apple.*` bundle in `hadItem` is a candidate too. No loss seen in the field log.
 - Evidence: forensics S4 (P3), from code. Whether MenuBarAgent shows an Apple bundle outside `/Applications` by bundle id
   is unverified; if it cannot, the fix adds one id to the list and changes nothing on screen (never a regression).
+
+#### N-05 | P2 | unit | GUARD | An Apple menu extra that showed an item stays off the extra allow-list while its process is seen or gone; non-Apple bundles are not re-added
+- Status when built: GUARD (F-12).
+- Given: `hadItem` = {`com.apple.example.menu`}; (a) it runs with pid 21 and `seen` = {21}; (b) nothing runs; (c) `hadItem` = {`com.example.tool`}, running from `/Users/u/Applications/Tool.app`, pid 30, `seen` = [].
+- When: `unseenBundles(running, seen:, hadItem:)` runs for each.
+- Then: all three give an empty set.
+- **Catches:** `hadItem` added after the `seen` subtraction (a: the id would sit on the allow-list for good); `hadItem` unioned without checking it runs (b: every Apple extra ever seen joins every list); dropping the `com.apple.` guard (c: lead decision, only `com.apple.*`; non-Apple apps are covered by `knownApps`, PD-4 A).
 
 ### HK — Shortcuts
 
@@ -899,7 +906,7 @@ U-02 and X-12 are source guards on `appSource(…)` (H1).
 | H12 | `clearOfOwnIcon(_ p: CGPoint, own: CGRect?) -> Bool` in `HideRules.swift` (AppKit coordinates; `own` = our status window's frame, read on main) | nothing yet: a new decision (wired by F-10) | was a stub (`true` for every point); now not inside our window frame inset by 1 pt vertically | T-08 (a)–(c): was true |
 | H13 | `cardAnchored(me: CGRect?, screens: [BarScreen]) -> Bool` in `HideRules.swift` | the condition in `iconWindow` (`SupportPrompt.swift:171-172`), which calls it with `lastMe` and `BarScreen.current` | today: `me` on a bar by `onBar(me.minY, screens:)` and `me.minX ≥ screens.first?.notchMinX ?? 0` | X-11 (a): false; (b): true |
 | H14 | `staleCopies(me: String, resolved: String?, copies: [String]) -> [String]` in `HideRules.swift` (paths already resolved) | the `if ls != me, me.hasPrefix("/Applications/")` test and the `where` filter in `checkLocation` (`main.swift:153-154`), which loops over its result | `resolved != me && me` in `/Applications/` → `copies` minus `me`; else [] | — (GUARD) |
-| H15 | `unseenBundles(_:seen:hadItem: Set<String> = [])` in `AX.swift` | its signature; the caller (`unseenNow`) passes nothing yet | `hadItem` unused | N-04: `com.apple.example.menu` not in the result |
+| H15 | `unseenBundles(_:seen:hadItem: Set<String> = [])` in `AX.swift` | its signature; the caller (`unseenNow`) passes `Lister.hadItem` since F-12 | was: `hadItem` unused; now only `com.apple.*` ids in `hadItem` join the candidates | N-04: `com.apple.example.menu` not in the result |
 
 Notes for the round-2 fix phase (not harness work):
 - PD-2 decided A: `sameSpot` takes `< 1` pt as still (`AX.swift:181`); T-03 drops its `knownBug`. `tests/main.swift` moves
@@ -910,7 +917,7 @@ Notes for the round-2 fix phase (not harness work):
   comment at `main.swift:293`. Outcomes stay the same: over our own icon none of the three acts today either.
 - T-10: `extras(screens:)`; `readAndHide` and `captureIcons` capture `BarScreen.current` on main and pass it in.
 - N-04: `Lister` keeps the bundle ids of on-bar items of every read (never cleared) and passes them as `hadItem`;
-  `unseenBundles` also takes a candidate whose id is in `hadItem`, whatever its path.
+  `unseenBundles` also takes a candidate whose id is `com.apple.*` and in `hadItem`, whatever its path (non-Apple apps outside /Applications are covered by `knownApps`, PD-4 A).
 
 ## 4. Product decisions
 
@@ -940,4 +947,4 @@ Round 1 amendment (fable check A): + D-06, D-07, G-05, G-06, K-06, T-05 (batch B
 Totals: 45 scenarios. Scheduled: 41 (GUARD 24, XFAIL-C 5, XFAIL-S 7, DECISION 5). Not scheduled: 4 (T-04 manual; N-04, U-02 XFAIL-S; X-05 GUARD).
 Round 2 amendment (fable check B, reviews): PD-2 decided A (T-03 flips with its fix); PD-5 added (B); + T-08, T-09, T-10, D-15, D-16, D-17, D-18, X-11, X-12; N-04, U-02, X-05 built (all batch B6); T-04 check text allows one extra re-apply line per user action.
 Totals (round 2): 76 scenarios. Built: 75 (all but T-04; B6 included). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
-Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-08, T-09, T-10 are GUARD since F-10.
+Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-08, T-09, T-10 are GUARD since F-10; N-04 since F-12.
