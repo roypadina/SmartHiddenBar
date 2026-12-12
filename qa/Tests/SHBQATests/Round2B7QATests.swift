@@ -64,18 +64,17 @@ final class Round2B7QATests: QACase {
         XCTAssertNotNil(query, "the unseen query must pass hadItem: hadItem to unseenBundles")
     }
 
-    /// X-14: an unchanged-list exit must bump `generation`, so a late show activation is dropped.
+    /// X-14: an unchanged-list exit must run `generation += 1` before `return` (comments ignored), so a late show activation is dropped.
     func test_X14_unchangedListExitBumpsGeneration() {
         let src = appSource("Hiding.swift")
         guard let i = src.firstIndex(where: { $0.contains("guard allow != allowed || assertion == nil else") }) else { XCTFail("HARNESS: the unchanged-list guard is not found"); return }
         var text = ""
-        for l in src[i...].prefix(4) { text += l + "\n"; if l.contains("return") { break } }
+        var raw = ""
+        for l in src[i...].prefix(4) { raw += l + "\n"; let c = l.components(separatedBy: "//")[0]; text += c + "\n"; if c.contains("return") { break } }  // comments stripped: a comment must not satisfy the check
         let afterElse = text.components(separatedBy: "else").dropFirst().joined(separator: "else")
-        let bumps = afterElse.contains("generation")
-        evidence("given-branch.txt", text)
-        evidence("then-check.txt", "generation touched in the unchanged-list exit: \(bumps)")
-        knownBug("X-14", "check-r2-b item 6") {
-            XCTAssertTrue(bumps, "the unchanged-list exit of applyHide must bump generation (drop in-flight activations)")
-        }
+        let bump = afterElse.range(of: "generation += 1"), ret = afterElse.range(of: "return")
+        evidence("given-branch.txt", raw)
+        evidence("then-check.txt", "`generation += 1` before `return` in the unchanged-list exit: \(bump != nil && ret != nil && bump!.lowerBound < ret!.lowerBound)")
+        XCTAssertTrue(bump != nil && ret != nil && bump!.lowerBound < ret!.lowerBound, "the unchanged-list exit of applyHide must run `generation += 1` before `return` (drop in-flight activations)")
     }
 }

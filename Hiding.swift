@@ -196,7 +196,7 @@ extension Lister {
             log("hide: \(e.app.localizedName ?? id) can't stay on the bar while hiding: macOS shows only apps run from /Applications "
                 + "(runs from \(e.app.bundleURL?.path ?? "?"), LaunchServices: \(ls?.path ?? "none"))")
         }
-        guard allow != allowed || assertion == nil else { tidyHidden(); return }  // unchanged list: already tidy (Ko-fi card)
+        guard allow != allowed || assertion == nil else { generation += 1; tidyHidden(); return }  // unchanged list: drop any in-flight activation (X-14); already tidy (Ko-fi card)
         generation += 1
         let g = generation
         restrictMenuBar(to: allow) { [self] a in

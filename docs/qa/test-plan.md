@@ -946,13 +946,13 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app), or the `!burst.recent(at:` part dropped (K-12 and K-13 pass on the pure code alone).
 - Evidence: fable check B § F-1 ("the wiring line has no test; a source guard is cheap").
 
-#### X-14 | P3 | unit | XFAIL-S | Show then hide inside one activation round trip never leaves the revealed list active
-- Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 6).
+#### X-14 | P3 | unit | GUARD | Show then hide inside one activation round trip never leaves the revealed list active
+- Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 6); GUARD since F-17.
 - **Given** a hide whose allow-list equals the one held, while an activation for a reveal (show) is still in flight.
 - **When** the in-flight activation completes.
 - **Then** it is dropped (stale generation): the hidden list stays active.
-- **Today** the unchanged-list exit of `applyHide` returns without bumping `generation`, so the late show activation lands
-  and the revealed list stays active for about 0.6 s (predates round 2).
+- **Was** the unchanged-list exit of `applyHide` returned without bumping `generation`, so the late show activation landed
+  and the revealed list stayed active for about 0.6 s (predates round 2). F-17: the exit runs `generation += 1`. The source check strips `//` comments and needs `generation += 1` before `return`.
 - **Evidence** code read, check-r2-b missed item 6; no field data.
 
 ## 3. Harness
@@ -1051,3 +1051,4 @@ Round 2 fixes (run I, F-13): U-02 is GUARD since F-13; adds U-03 (GUARD).
 Round 2 fixes (run I, F-14): X-11 is GUARD since F-14; adds X-13 (GUARD). Totals: 81 scenarios (D-19, U-03, X-13 added in run I).
 Round 2 B7 (independent check pass B): + K-12 (XFAIL-S), D-20 (XFAIL-C), N-06 (GUARD), X-14 (XFAIL-S). Not built, residual risks in the round report: own-icon clearance uses the status window frame only; tidy-ups lost while Settings is front or after a "kept moving" read.
 Totals (B7 built): K-12, D-20, N-06, X-14 built; 4 more scenarios built (N-06 GUARD; K-12, X-14 XFAIL-S; D-20 XFAIL-C). Not built: T-04 (manual).
+B7 fixes (F-15 K-12, F-16 D-20, F-17 X-14): all three GUARD now; + D-21, D-22, D-23, K-13, K-14 (GUARD).
