@@ -38,7 +38,7 @@ func restrictMenuBar(to bundles: [String], _ done: @escaping (NSObject?) -> Void
 
 extension Lister {
     /// Display changes and wake can leave MenuBarAgent with a stale layout: release, let items settle, re-apply.
-    // ponytail: 3 s after the last event of a burst (PD-3 B); items still parked then are allowed (fail open) until the next 5 s poll re-denies them.
+    // ponytail: 3 s after the last event of a burst (PD-3 B); items still parked then are allowed (fail open) until the next 5 s poll re-denies them; a burst holds hiding off at most 15 s (PD-5 B).
     @objc func reapply() {
         broken = false
         updateIcon()  // UI state only: the warning triangle goes with `broken`

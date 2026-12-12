@@ -124,7 +124,7 @@ final class DisplayChangeQATests: QACase {
         evidence("given-events.txt", "events at t = 0, 2, ..., 14, 16 (none restricted)")
         evidence("then-settling.txt", "settling(14.5) = \(inside)\nsettling(16.5) = \(past)")
         XCTAssertTrue(inside)
-        knownBug("D-15", "PD-5") { XCTAssertFalse(past, "burst started at 0 is past its 15 s cap at 16.5") }
+        XCTAssertFalse(past, "burst started at 0 is past its 15 s cap at 16.5")
     }
 
     func test_D16_pastTheBurstCapAnEventNoLongerReleasesAHeldList() {
@@ -137,7 +137,7 @@ final class DisplayChangeQATests: QACase {
         evidence("given-events.txt", "events 0, 2 (none); 4 (list held); 6..16 (none); 18 (list held)")
         evidence("then-release.txt", "t=4 release = \(inside)\nt=18 release = \(past)")
         XCTAssertTrue(inside)
-        knownBug("D-16", "PD-5") { XCTAssertFalse(past, "past the cap a held list stays held") }
+        XCTAssertFalse(past, "past the cap a held list stays held")
     }
 
     func test_D17_aNewBurstStartsItsOwnCap() {
@@ -160,5 +160,19 @@ final class DisplayChangeQATests: QACase {
         evidence("given-events.txt", "events 0, 1.0; userAction(); event 1.5 (no list held)")
         evidence("then-release.txt", "release = \(release)")
         XCTAssertTrue(release)
+    }
+
+    func test_D19_theBurstCapEndsExactlyFifteenSecondsAfterTheFirstEvent() {
+        var b = ReapplyBurst()
+        for t in stride(from: 0.0, through: 14, by: 2) { _ = b.event(at: t, restricted: false) }
+        _ = b.event(at: 14.9, restricted: false)
+        let inside = b.settling(at: 14.95)
+        let release = b.event(at: 15.0, restricted: true).release
+        let settling = b.settling(at: 15.0)
+        evidence("given-events.txt", "events 0, 2, ..., 14, 14.9 (none held); event 15.0 (list held)")
+        evidence("then-result.txt", "settling(14.95) = \(inside)\nt=15.0 release = \(release)\nsettling(15.0) = \(settling)")
+        XCTAssertTrue(inside)
+        XCTAssertFalse(release, "15.0 is the cap: a held list stays held")
+        XCTAssertFalse(settling)
     }
 }

@@ -60,16 +60,18 @@ func ownItemMoved(window: CGRect, lastMe: CGRect, screens: [BarScreen]) -> Bool 
 /// Screen-change / wake events (PD-3 B): events less than 3 s apart are one burst. Release at the first event of a burst,
 /// and, defensively, at any event that finds a list held (D-07); with the hold-off nothing activates mid-burst except
 /// after a user action, which already starts a new burst. Only the burst's last event gets its read, scheduled 3 s after it.
+/// The hold-off and the per-event release end 15 s after the burst's first event (PD-5 B): a flapping display cannot keep every item shown.
 struct ReapplyBurst {
-    private var count = 0, last = -TimeInterval.infinity
+    private var count = 0, last = -TimeInterval.infinity, start = -TimeInterval.infinity
     mutating func event(at t: TimeInterval, restricted: Bool) -> (release: Bool, token: Int) {
         defer { last = t }
         count += 1
-        return (t - last >= 3 || restricted, count)
+        if t - last >= 3 { start = t; return (true, count) }  // a burst's first event
+        return (restricted && t - start < 15, count)  // past the cap a held list stays held (PD-5 B)
     }
     mutating func due(_ token: Int, at: TimeInterval) -> Bool { token == count }
-    /// Inside a burst's window: no activation until its trailing read.
-    func settling(at t: TimeInterval) -> Bool { t - last < 3 }
+    /// Inside a burst's window and within 15 s of its first event: no activation until its trailing read.
+    func settling(at t: TimeInterval) -> Bool { t - last < 3 && t - start < 15 }
     /// A user action ends the hold-off at once; the next event starts a new burst and releases (D-07).
     mutating func userAction() { last = -.infinity }
 }

@@ -620,26 +620,34 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - **Then** not settling; the event releases; settling again.
 - **Catches:** `userAction()` that does nothing; mutation run, fails. `userAction` did not exist before F-4.
 
-#### D-15 | P2 | unit | DECISION | A display that keeps flapping holds hiding off for at most 15 s
-- Status when built: DECISION (PD-5; differs from today → the asserts marked below sit in `knownBug("D-15", "PD-5")`).
+#### D-15 | P2 | unit | GUARD | A display that keeps flapping holds hiding off for at most 15 s
+- Status when built: DECISION (PD-5); GUARD since F-11 (PD-5 B).
 - Given: a fresh `ReapplyBurst`; events every 2 s at t = 0, 2, 4, …, 14, none with a restriction held.
 - When: `settling(at: 14.5)` is asked; then an event at t = 16; then `settling(at: 16.5)`.
 - Then: 14.5 → settling (inside the cap); 16.5 → not settling (16.5 s after the burst's first event, past the 15 s cap),
-  although the last event was 0.5 s ago. Only the 16.5 assert sits in `knownBug`.
-- Today: `settling` looks only at the last event, so a display sending events less than 3 s apart holds every activation
+  although the last event was 0.5 s ago.
+- Was: `settling` looked only at the last event, so a display sending events less than 3 s apart holds every activation
   off for as long as it flaps.
 - Evidence: fable check B § F-4 ("no cap"); field maximum burst 8 s, so the cap never triggers on field data. PD-5.
 
-#### D-16 | P2 | unit | DECISION | Past the burst cap, a screen-change event no longer releases a held list
-- Status when built: DECISION (PD-5; the past-cap assert sits in `knownBug("D-16", "PD-5")`).
+#### D-16 | P2 | unit | GUARD | Past the burst cap, a screen-change event no longer releases a held list
+- Status when built: DECISION (PD-5); GUARD since F-11 (PD-5 B).
 - Given: a fresh `ReapplyBurst`; events at t = 0 and 2 (no restriction), t = 4 with a restriction held, then 6, 8, …, 16
   (no restriction).
 - When: an event at t = 18 arrives with a restriction held (the poll activated a list after the cap).
-- Then: the t = 4 event answers release = yes (D-07 holds inside the cap, outside `knownBug`); the t = 18 event answers
+- Then: the t = 4 event answers release = yes (D-07 holds inside the cap); the t = 18 event answers
   release = no.
-- Today: every event that finds a list held releases it (D-07), so after any cap the poll would activate and the next
+- Was: every event that found a list held released it (D-07), so after any cap the poll would activate and the next
   event would release again: the bar flashes every few seconds while the display flaps.
 - Evidence: PD-5 B. Cost named there: past the cap a list stays held through further events of the same burst.
+
+#### D-19 | P2 | unit | GUARD | The burst cap ends exactly 15 s after the burst's first event
+- Status when built: GUARD (F-11).
+- Given: a fresh `ReapplyBurst`; events every 2 s from t = 0 to 14, then 14.9 (none with a restriction held).
+- When: `settling(at: 14.95)`; an event at t = 15.0 with a restriction held; `settling(at: 15.0)`.
+- Then: settling yes; release = no; not settling.
+- Catches: a `<= 15` boundary (one more release / hold-off at 15.0) and a cap measured from the last event instead of
+  the first (would still settle at 15.0). Mutation-checked in the F-11 run.
 
 #### D-17 | P2 | unit | GUARD | A new burst starts its own 15 s cap
 - Status when built: GUARD.
@@ -927,7 +935,7 @@ Notes for the round-2 fix phase (not harness work):
 | PD-2 | How far may our item move during a read before the read is thrown away? | A: any whole point (`< 1` pt is still). B: 1 pt is still (today). | A. A 1-pt shift is a real re-layout (an item right of us changed width) and the field log shows left / right flip-flops with exactly that shift. Cost: more re-reads on a bar that keeps shifting by 1 pt; watch the "kept moving" log line after the change. **Decided: A (2026-12-13).** | T-03 |
 | PD-3 | Screen-change / wake bursts: how long is one burst? | A: the existing 1 s settle, counted from the last event; release at the first event only. B: a longer window (2–3 s; field bursts are events ≤ 3 s apart). C: also delay the release. | B (amended round 1): events less than 3 s apart are one burst; one trailing read 1 s after the burst ends is not enough, so the read is due 3 s after the last event. Any event while a restriction is held still releases it (D-07). Field log: 235 of 506 short gaps are 1–3 s, which A leaves as separate cycles. Cost: after a single screen change the bar stays fully shown ~3 s instead of ~1 s. | D-04, D-05, D-06 (D-03 holds for A and B) |
 | PD-4 | A process that showed an item no longer has one in the list (it removed it and may re-create it). Allow its bundle again? | A: no, a process stays "seen" until it exits (today; a re-created item of an always-hidden or left-side app is lost until restart). B: yes, but only on a read that found our own item on the bar. | A (amended round 1): one itemless read is too weak a signal (AX timeouts, items leaving for a moment: ~1 600 leave/return events in the field log, ~590 back within 15 s), so B would flash hidden apps about 17 times a day; the loss B cures has no field data. Revisit with a live probe and a several-reads rule. | N-02 |
-| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Field maximum burst is 8 s, so the cap never triggers on field data. Cost: past the cap a list activated mid-flap is kept through further events, so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. | D-15, D-16 (D-17 guards it) |
+| PD-5 | A display keeps sending screen-change events less than 3 s apart (a flaky cable or dock). How long may hiding stay held off? | A: until the events stop (today; items stay shown for as long as it flaps). B: the hold-off ends 15 s after the burst's first event, and past that point events of the same burst no longer release a held list (inside the 15 s every event still releases one, D-07). C: cap the hold-off only and keep releasing at every event (the poll activates, the next event releases: the bar flashes every few seconds while it flaps). | B (recommended default taken, 2026-12-13). The app's promise is hiding; A can leave every item shown indefinitely, C trades that for a flash every few seconds. Field maximum burst is 8 s, so the cap never triggers on field data. Cost: past the cap a list activated mid-flap is kept through further events, so a layout that changed during the flap can leave an item on the wrong side until the next click, poll correction or separate screen change. A user action mid-flap (click, shortcut, hover, Settings) starts a new burst: the next event releases and up to 15 s more hold-off follows. | D-15, D-16 (D-17 guards it) |
 
 ## 5. Batches
 
@@ -948,3 +956,4 @@ Totals: 45 scenarios. Scheduled: 41 (GUARD 24, XFAIL-C 5, XFAIL-S 7, DECISION 5)
 Round 2 amendment (fable check B, reviews): PD-2 decided A (T-03 flips with its fix); PD-5 added (B); + T-08, T-09, T-10, D-15, D-16, D-17, D-18, X-11, X-12; N-04, U-02, X-05 built (all batch B6); T-04 check text allows one extra re-apply line per user action.
 Totals (round 2): 76 scenarios. Built: 75 (all but T-04; B6 included). B6: 12 (XFAIL-S 6: T-08, T-09, T-10, N-04, U-02, X-11; DECISION 2: D-15, D-16; GUARD 4: D-17, D-18, X-05, X-12). Not scheduled: 1 (T-04 manual).
 Round 2 fixes (run H): F-10 adds T-11, T-12 (GUARD); F-12 adds N-05 (GUARD). T-08, T-09, T-10 are GUARD since F-10; N-04 since F-12.
+Round 2 fixes (run I): F-11 adds D-19 (GUARD); D-15, D-16 are GUARD since F-11. Totals: 81 scenarios once F-13 (U-03) and F-14 (X-13) land.
