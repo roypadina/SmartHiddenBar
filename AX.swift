@@ -142,13 +142,16 @@ func rightOfUs(_ right: Set<String>, _ left: Set<String>, splitHides: Bool) -> S
 /// flipping width and back within one walk leaves both ends equal. The settle window: other apps' AX frames trail a
 /// re-layout (iStat Menus, Slack: more than one walk behind in the 2026-10-30 live repro), so the bar must have been still
 /// for a while before we read them, not just during the walk.
+/// Call off the main thread; `own` runs on main (blocks on it, so main must never wait on a read).
 // ponytail: 0.5 s covers the lag seen; an app trailing longer can still read on the old side for one poll.
 func settledRead<T>(_ walk: () -> T, _ own: @escaping () -> CGRect?, settle: TimeInterval = 0.5) -> (T, CGRect?)? {
-    let first = own(), lock = NSLock(), sampler = DispatchGroup()
+    dispatchPrecondition(condition: .notOnQueue(.main))  // own() hops to main below: on main this would deadlock
+    let read = { DispatchQueue.main.sync(execute: own) }
+    let first = read(), lock = NSLock(), sampler = DispatchGroup()
     var done = false, moved = false
     DispatchQueue.global(qos: .userInitiated).async(group: sampler) {
         while !lock.withLock({ done }) {
-            if !sameSpot(own(), first) { lock.withLock { moved = true } }
+            if !sameSpot(read(), first) { lock.withLock { moved = true } }
             usleep(20_000)
         }
     }
@@ -156,7 +159,7 @@ func settledRead<T>(_ walk: () -> T, _ own: @escaping () -> CGRect?, settle: Tim
     let all = walk()
     lock.withLock { done = true }
     sampler.wait()
-    let me = own()
+    let me = read()
     return moved || !sameSpot(me, first) ? nil : (all, me)
 }
 
@@ -168,7 +171,7 @@ func sameSpot(_ a: CGRect?, _ b: CGRect?) -> Bool {
     }
 }
 
-/// Our own status item's AX frame. Never call on the main thread: the main thread is what answers it.
+/// Our own status item's AX frame. Main thread only: AX for our own pid is answered in-process by AppKit on the calling thread (crash 2026-11, C2); settledRead hops here.
 func ownFrame() -> CGRect? {
     guard let bar = ax(AXUIElementCreateApplication(getpid()), "AXExtrasMenuBar"), let raw = kids(bar as! AXUIElement).first else { return nil }
     return rect(actions(raw).isEmpty ? (kids(raw).first ?? raw) : raw)

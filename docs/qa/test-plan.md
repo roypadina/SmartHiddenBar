@@ -274,15 +274,13 @@ Every T test calls `settledRead` the way the app does: from a background queue, 
 an `XCTestExpectation` (which keeps the main run loop and main queue served). A test that calls it on the main thread
 would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `own` is always a fake.
 
-#### T-01 | P0 | unit | XFAIL-C | Our own status item's frame is read only on the main thread
-- Status when built: XFAIL-C.
+#### T-01 | P0 | unit | GUARD | Our own status item's frame is read only on the main thread
+- Status when built: XFAIL-C; GUARD since F-2.
 - **Given** an `own` closure that records `Thread.isMainThread` on every call and returns a fixed frame; a walk of 60 ms;
   settle 0.1 s.
 - **When** `settledRead(walk, own, settle: 0.1)` runs on a background queue.
 - **Then** `own` was called at least 3 times (else `HARNESS:`), and every call was on the main thread.
-- **Today** the first and last call run on the calling background queue and the samples on the sampler queue
-  (`AX.swift:131-143`); with the real `ownFrame` (`AX.swift:156-159`) that executes AppKit accessibility code off the
-  main thread, because AX for our own pid is answered in-process on the calling thread.
+- **Was:** the first and last call ran on the calling background queue and the samples on the sampler queue; F-2 makes `settledRead` hop every `own` call to main (`DispatchQueue.main.sync`).
 - **Evidence** C2: 1 crash report (EXC_BREAKPOINT inside AppKit accessibility on a background queue, during a burst of
   screen changes; the app stayed down about 6 h). The code is unchanged since. Invariant I6.
 - **Contract this test fixes:** the hop to the main thread belongs to `settledRead` (it owns the sampler), not to

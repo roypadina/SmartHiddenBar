@@ -59,7 +59,7 @@ extension Lister {
         allowed = []
     }
 
-    /// AX walk off the main thread (our own item's AX is answered by the main thread), then decide on main.
+    /// AX walk off the main thread (other apps' AX is IPC; our own frame is read on main inside settledRead), then decide on main.
     /// Runs whether or not we hide: `last` is the inventory the menu and icon bar show.
     /// "New menu bar apps" (Settings): Hidden = a never-seen bundle follows its position (new items land leftmost, so it is
     /// hidden while hiding); Shown = it stays on the bar until the user next hides items (`shownNew`). Never the

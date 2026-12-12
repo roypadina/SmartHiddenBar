@@ -12,30 +12,38 @@ final class Bar: @unchecked Sendable {
     func move(_ x: CGFloat?) { lock.withLock { frame = x.map(at) } }
 }
 func at(_ x: CGFloat) -> CGRect { CGRect(x: x, y: 0, width: 22, height: 24) }
+/// settledRead must run off main (its own() hops to main): run it on a global queue and serve main until it returns.
+func offMain<T>(_ body: @escaping () -> T) -> T {
+    var out: T?
+    let done = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async { out = body(); done.signal() }
+    while done.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date() + 0.01) }
+    return out!
+}
 
 // Issue #7 follow-up (1.3.4 log 15:50:06): the cached hide had just made macOS drop iStat Menus' items right of us, so our
 // item moved 2929 → 3289 while the walk still held a neighbour's pre-shift x: it read left of us and was hidden too.
 var bar = Bar(2929)
-precondition(settledRead({ bar.move(3289); return "walk" }, bar.own) == nil, "our item moved during the walk: re-read")
+precondition(offMain { settledRead({ bar.move(3289); return "walk" }, bar.own) } == nil, "our item moved during the walk: re-read")
 
 // Live repro 2026-10-30 (PFLIP, width flipping every 0.4 s): wide and back within one walk, so before == after, yet the
 // walk read the other apps in the other layout (iStat, left of us, flipped allowed/denied).
 bar = Bar(3717)
-precondition(settledRead({ bar.move(3897); usleep(100_000); bar.move(3717); return "walk" }, bar.own) == nil,
+precondition(offMain { settledRead({ bar.move(3897); usleep(100_000); bar.move(3717); return "walk" }, bar.own) } == nil,
              "our item moved and came back during the walk: re-read")
 
 // Same live repro, sampled build: our item stayed put through the whole walk, yet iStat and Slack still came back in the
 // previous layout — other apps' AX frames trail a re-layout. A move shortly before the walk must count too.
 bar = Bar(1156)
 DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { bar.move(1336) }
-precondition(settledRead({ "walk" }, bar.own) == nil, "our item moved just before the walk: other apps may still lag")
+precondition(offMain { settledRead({ "walk" }, bar.own) } == nil, "our item moved just before the walk: other apps may still lag")
 
 bar = Bar(2929)
-let still = settledRead({ usleep(50_000); return "walk" }, bar.own)
+let still = offMain { settledRead({ usleep(50_000); return "walk" }, bar.own) }
 precondition(still?.0 == "walk" && still?.1 == at(2929), "still: use the walk and our frame from the same read")
-precondition(settledRead({ "walk" }, Bar(nil).own)?.0 == "walk", "own item not found throughout: pass on, applyHide releases")
+precondition(offMain { settledRead({ "walk" }, Bar(nil).own) }?.0 == "walk", "own item not found throughout: pass on, applyHide releases")
 bar = Bar(2929)
-precondition(settledRead({ bar.move(nil); return "walk" }, bar.own) == nil, "own item vanished mid-walk: re-read")
+precondition(offMain { settledRead({ bar.move(nil); return "walk" }, bar.own) } == nil, "own item vanished mid-walk: re-read")
 
 // MenuBarAgent shows an allowed bundle only when it runs from inside /Applications and LaunchServices resolves its id to
 // that same copy (probe matrix 2026-10-30: top-level and nested-in-/Applications shown, ~/Library/Application Support not).

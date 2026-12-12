@@ -23,7 +23,7 @@ final class SettledReadQATests: QACase {
         _ = read(bar, own: { calls.note(); return bar.own() }) { usleep(60_000); return 1 }
         let seen = calls.all
         if seen.count < 3 { XCTFail("HARNESS: own called \(seen.count) times") }
-        knownBug("T-01", "C2 off-main AX") { XCTAssertTrue(seen.allSatisfy { $0 }, "own called off the main thread: \(seen)") }
+        XCTAssertTrue(seen.allSatisfy { $0 }, "own called off the main thread: \(seen)")
     }
 
     func test_T02_stillBarGivesWalkAndFrameMovedBarGivesReread() {
