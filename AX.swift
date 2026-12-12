@@ -178,7 +178,7 @@ func settledRead<T>(_ walk: () -> T, _ own: @escaping () -> CGRect?, settle: Tim
 func sameSpot(_ a: CGRect?, _ b: CGRect?) -> Bool {
     switch (a, b) {
     case (nil, nil): true
-    case let (a?, b?): abs(a.midX - b.midX) <= 1
+    case let (a?, b?): abs(a.midX - b.midX) < 1
     default: false
     }
 }

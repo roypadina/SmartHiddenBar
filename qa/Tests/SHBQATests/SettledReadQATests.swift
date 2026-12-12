@@ -38,7 +38,7 @@ final class SettledReadQATests: QACase {
     func test_T03_wholePointMoveMeansReread() {
         let bar1 = Bar(3000)
         let one = read(bar1) { bar1.move(3001); usleep(50_000); return 7 }
-        knownBug("T-03", "PD-2 open") { XCTAssertNil(one) }
+        XCTAssertNil(one)
         let bar2 = Bar(3000)
         let half = read(bar2) { bar2.move(3000.5); usleep(50_000); return 7 }
         XCTAssertEqual(half?.0, 7)

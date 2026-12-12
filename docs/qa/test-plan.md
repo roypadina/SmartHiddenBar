@@ -342,12 +342,12 @@ would deadlock against a correct C2 fix. No test calls the real `ownFrame()`; `o
 - **Evidence** same rule as `tests/main.swift:16-38`, which calls it on the main thread only. This is the calling
   pattern the app uses (`Hiding.swift:105-106`) and the one a C2 fix changes. Invariant I7.
 
-#### T-03 | P1 | unit | DECISION | A whole-point move of our item during the read means "re-read"
-- Status when built: DECISION (PD-2; differs from today → `knownBug("T-03", "PD-2 open")`).
+#### T-03 | P1 | unit | GUARD | A whole-point move of our item during the read means "re-read"
+- Status when built: DECISION (PD-2); GUARD since F-9 (PD-2 A).
 - **Given** a fake bar at x 3000; settle 0.1 s.
 - **When** (a) the walk moves the bar by 1 pt and it stays there; (b) the walk moves it by 0.5 pt.
-- **Then** (a) returns nil; (b) returns the walk (sub-point rounding is not a move). (b) sits outside `knownBug`.
-- **Today** (a) returns the walk: `sameSpot` accepts `≤ 1` (`AX.swift:150`).
+- **Then** (a) returns nil; (b) returns the walk (sub-point rounding is not a move).
+- **Was:** (a) returned the walk: `sameSpot` accepted `≤ 1`; F-9 makes it `< 1`.
 - **Evidence** S1: 21 denied-then-allowed pairs within 120 s in the field log, 9 of them with our item 1–2 pt away from
   its previous x and no app appearing or leaving.
 
