@@ -316,7 +316,7 @@ bar", "parked" (listed, off the bar) or "not found".
 - **Then** exactly 1 `release`, latch stays clear; the on-bar read answers `apply`.
 - **Catches:** mutation `.parked` (not held) returning `(.release, latched, true)`: it releases and redraws every poll while macOS keeps us parked (K-06 problem); K-10 passes that mutant, this fails it.
 
-#### K-12 | P2 | unit | DEFERRED | Past the burst cap, our own item parked right after a screen event does not latch hiding off
+#### K-12 | P2 | unit | XFAIL-S | Past the burst cap, our own item parked right after a screen event does not latch hiding off
 - Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 1).
 - **Given** a display burst longer than the 15 s cap (PD-5 B), so a list stays held through later screen events.
 - **When** a screen event arrives past the cap and the next read finds our own item parked (a transient re-layout).
@@ -676,7 +676,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   held would answer no. D-13 does not catch it (its event has a restriction held, which releases anyway).
 - Evidence: review of 3d0d195, should 2.
 
-#### D-20 | P3 | unit | DEFERRED | Display events 3 to 8 s apart in one long chain are capped too
+#### D-20 | P3 | unit | XFAIL-C | Display events 3 to 8 s apart in one long chain are capped too
 - Status when built: XFAIL-C (added round 2 B7, independent check pass B, missed item 2).
 - **Given** screen-change events at t = 0, 4, 8, 12, 16, 20, 24 s (gaps of 4 s, each a new burst under PD-3 B).
 - **When** the app asks "release now?" at each event with a list held.
@@ -737,7 +737,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
 - Then: all three give an empty set.
 - **Catches:** `hadItem` added after the `seen` subtraction (a: the id would sit on the allow-list for good); `hadItem` unioned without checking it runs (b: every Apple extra ever seen joins every list); dropping the `com.apple.` guard (c: lead decision, only `com.apple.*`; non-Apple apps are covered by `knownApps`, PD-4 A).
 
-#### N-06 | P2 | unit | DEFERRED | The bar read feeds the "had an item" record and the allow-list reads it
+#### N-06 | P2 | unit | GUARD | The bar read feeds the "had an item" record and the allow-list reads it
 - Status when built: GUARD (added round 2 B7, independent check pass B, missed item 3).
 - **Given** the app sources.
 - **When** the bar read's main block and the unseen-bundle query are read as text.
@@ -911,7 +911,7 @@ All V scenarios drive `barVisibility` (H6) with frames sorted by x, largest firs
   a day while the screen is locked), or `held:` passed as a constant (K-10 / K-04 split lost in the app).
 - Evidence: fable check B § F-1 ("the wiring line has no test; a source guard is cheap").
 
-#### X-14 | P3 | unit | DEFERRED | Show then hide inside one activation round trip never leaves the revealed list active
+#### X-14 | P3 | unit | XFAIL-S | Show then hide inside one activation round trip never leaves the revealed list active
 - Status when built: XFAIL-S (added round 2 B7, independent check pass B, missed item 6).
 - **Given** a hide whose allow-list equals the one held, while an activation for a reveal (show) is still in flight.
 - **When** the in-flight activation completes.
@@ -1015,3 +1015,4 @@ Round 2 fixes (run I): F-11 adds D-19 (GUARD); D-15, D-16 are GUARD since F-11. 
 Round 2 fixes (run I, F-13): U-02 is GUARD since F-13; adds U-03 (GUARD).
 Round 2 fixes (run I, F-14): X-11 is GUARD since F-14; adds X-13 (GUARD). Totals: 81 scenarios (D-19, U-03, X-13 added in run I).
 Round 2 B7 (independent check pass B): + K-12 (XFAIL-S), D-20 (XFAIL-C), N-06 (GUARD), X-14 (XFAIL-S). Not built, residual risks in the round report: own-icon clearance uses the status window frame only; tidy-ups lost while Settings is front or after a "kept moving" read.
+Totals (B7 built): K-12, D-20, N-06, X-14 built; 4 more scenarios built (N-06 GUARD; K-12, X-14 XFAIL-S; D-20 XFAIL-C). Not built: T-04 (manual).
