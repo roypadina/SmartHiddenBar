@@ -38,10 +38,10 @@ func isDark(_ img: CGImage) -> Bool {
 /// Call only while items are shown: hidden ones aren't on screen.
 func captureIcons(_ done: @escaping () -> Void) {
     guard realIcons else { return done() }
-    let w = NSScreen.screens.first?.frame.width ?? 0
+    let w = NSScreen.screens.first?.frame.width ?? 0, screens = BarScreen.current  // NSScreen on main only (I9)
     SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, err in
         // AX read here, right before the capture, so the frames match what gets captured.
-        let items = extras().filter { $0.isVisible && $0.y < 10 && $0.x >= 0 && $0.x + $0.width <= w && $0.width > 0 }
+        let items = extras(screens: screens).filter { $0.isVisible && (-1..<10).contains($0.y) && $0.x >= 0 && $0.x + $0.width <= w && $0.width > 0 }
         guard let display = content?.displays.first(where: { $0.displayID == CGMainDisplayID() }),
               let h = items.map({ $0.y + $0.height }).max()
         else { log("icons: no display/items (\(err.map { "\($0)" } ?? "\(items.count) items"))"); return DispatchQueue.main.async(execute: done) }

@@ -46,26 +46,27 @@ extension Lister {
     }
 
     /// A left click on the real menu bar while revealed counts as use if it hit an item hiding keeps off the bar.
-    /// AX hit test off main, like `clockClicked`.
+    /// AX hit test off main, like `clockClicked`: never at a point over our own icon, skipped while our window is front.
     func revealedBarClick() {
-        guard case .revealed = tidy else { return }
-        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0
+        guard case .revealed = tidy, !NSApp.isActive else { return }
+        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame
         let revealed = denied.subtracting(alwaysHidden)
         DispatchQueue.global(qos: .userInteractive).async {
             var el: AXUIElement?
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
+            guard clearOfOwnIcon(p, own: own),
+                  AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
                   let el, let b = NSRunningApplication(processIdentifier: pid(el))?.bundleIdentifier, revealed.contains(b)
             else { return }
             DispatchQueue.main.async { self.tidyUsed() }
         }
     }
 
-    /// Re-hidden (auto-rehide or by hand): a used reveal now waits for its allow-list to go active (`tidyHidden`).
+    /// Re-hidden (auto-rehide or by hand): a used reveal now waits for its allow-list to go active, or to be found already held (`tidyHidden`).
     func tidyRehiding() {
         if case .used = tidy { tidy = .hiding(Date()) } else { tidy = .idle }
     }
 
-    /// An allow-list went active. Right after the re-hide of a used reveal = one tidy-up: counted, then the card
+    /// An allow-list went active, or was already the one held. Right after the re-hide of a used reveal = one tidy-up: counted, then the card
     /// gets one try ~10 s later.
     func tidyHidden() {
         guard case .hiding(let at) = tidy else { return }
@@ -166,10 +167,10 @@ extension Lister {
         }
     }
 
-    /// Our icon's window while macOS shows it (AX: on a menu bar, right of the notch); nil → a snoozed card just fades.
+    /// Our icon's window while macOS shows it (AX: on a menu bar, right of its display's notch); nil → a snoozed card just fades.
     var iconWindow: NSWindow? {
-        guard let w = status.button?.window, let me = lastMe, onBar(me.minY) else { return nil }
-        return me.minX >= NSScreen.screens.first?.auxiliaryTopRightArea?.minX ?? 0 ? w : nil  // as extras(): primary screen only
+        guard let w = status.button?.window, cardAnchored(me: lastMe, screens: BarScreen.current) else { return nil }
+        return w
     }
 }
 

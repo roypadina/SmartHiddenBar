@@ -14,9 +14,8 @@ struct Shortcut: Equatable {
     let key: Int, mods: Int
     init(key: Int, mods: Int) { self.key = key; self.mods = mods }
     init?(_ s: String?) {
-        let p = (s ?? "").split(separator: ":").compactMap { Int($0) }
-        guard p.count == 2, (0...0xFFFF).contains(p[0]), (0...Int(UInt32.max)).contains(p[1]) else { return nil }  // corrupt defaults must not trap
-        (key, mods) = (p[0], p[1])
+        guard let p = parseShortcut(s) else { return nil }  // corrupt defaults must not trap
+        (key, mods) = p
     }
     static func stored(_ defaultsKey: String) -> Shortcut? { Shortcut(UserDefaults.standard.string(forKey: defaultsKey)) }
     var string: String { "\(key):\(mods)" }
@@ -68,9 +67,7 @@ func keyName(_ code: Int) -> String {
     func migrate() {
         let d = UserDefaults.standard
         guard d.object(forKey: "barShortcut") == nil else { return }
-        let presets = ["ctrl-opt-b": (kVK_ANSI_B, controlKey | optionKey), "ctrl-opt-cmd-m": (kVK_ANSI_M, controlKey | optionKey | cmdKey),
-                       "ctrl-opt-h": (kVK_ANSI_H, controlKey | optionKey), "ctrl-opt-m": (kVK_ANSI_M, controlKey | optionKey)]
-        d.set(presets[d.string(forKey: "hotkey") ?? "ctrl-opt-b"].map { Shortcut(key: $0.0, mods: $0.1).string } ?? "", forKey: "barShortcut")
+        d.set(legacyBarShortcut(d.string(forKey: "hotkey")), forKey: "barShortcut")
         d.removeObject(forKey: "hotkey")
     }
 

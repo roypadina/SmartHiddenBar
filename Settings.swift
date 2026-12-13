@@ -81,7 +81,7 @@ struct SettingsView: View {
                 Picker("Apps on both sides of the icon", selection: $splitApps) {
                     Text("Show").tag("show")
                     Text("Hide").tag("hide")
-                }.onChange(of: splitApps) { if lister.hidden { lister.hideNow() } }
+                }.onChange(of: splitApps) { lister.burst.userAction(); if lister.hidden { lister.hideNow() } }
             } header: { Text("General") } footer: {
                 Text("macOS hides whole apps, so an app with icons on both sides of the SmartHiddenBar icon shows or hides all of them together.")
                     .foregroundStyle(.secondary)
@@ -230,7 +230,8 @@ final class AccessoryWindows: NSObject, NSWindowDelegate {
                 let elapsed = Date().timeIntervalSince(shown)
                 let input = [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]
                     .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? 0
-                guard !done, elapsed < 1.5, input > elapsed, NSApp.activationPolicy() == .regular, window?.isVisible ?? true else { return }
+                guard mayRetakeFront(done: done, elapsed: elapsed, sinceInput: input, regular: NSApp.activationPolicy() == .regular,
+                                     windowVisible: window?.isVisible ?? true) else { return }
                 done = true
                 Self.log.notice("keepFront: took activation back from \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-", privacy: .public) \(Int(elapsed * 1000)) ms after showing \(window?.title ?? "the update window", privacy: .public)")
                 NSApp.activate(ignoringOtherApps: true)

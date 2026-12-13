@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- After a display change or wake, the menu bar no longer flickers between shown and hidden several times: items stay shown until the displays settle, then hide once, about 3 seconds after the last change (a single change used to keep them shown about 1 second). Hiding by click or shortcut still applies at once.
+- SmartHiddenBar no longer crashes now and then when displays are plugged in, rearranged or wake from sleep, or when you click or hover the menu bar right next to its icon.
+- Hiding now comes back on its own after the lock screen or display sleep; it used to stay off, with a warning icon, until you clicked the SmartHiddenBar icon. The same now holds when the icon is briefly reported off the menu bar after a display change or wake.
+- With a second display: the icon bar and the cycle click now judge each display's own menu bar (its notch, its items). A display left of the main one no longer makes every item count as hidden, and an app with an out-of-date position is no longer hidden or shown by mistake.
+- Items next to the SmartHiddenBar icon no longer flip between hidden and shown while the bar is being read and our own icon moves by a single point.
+- A macOS menu bar item that restarts while items are hidden (for example after a system component relaunches) comes back on the menu bar instead of staying gone until SmartHiddenBar restarts.
+- With two displays, hiding no longer lags for a moment after the active menu bar switches to the other display.
+- A display or dock that keeps sending connect/disconnect signals less than 8 seconds apart no longer keeps every menu bar item shown or flashing: hiding comes back within about 20 seconds. Slower signals still show the items for a few seconds each.
+- With a second display, a snoozed Ko-fi card now flies into the SmartHiddenBar icon on whichever display shows it, and no longer aims at a spot hidden behind a notch.
+
 ### Changed
+- Click-empty-bar and hover-reveal do nothing while the Settings window is in front.
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 
 ## [1.9.0] - 2026-12-11

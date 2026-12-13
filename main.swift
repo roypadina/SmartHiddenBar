@@ -40,6 +40,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { UserDefaults.standard.bool(forKey: "disabled") }
         set { UserDefaults.standard.set(newValue, forKey: "disabled") }
     }
+    var ownMissing = false  // our item was missing on the last read and hiding is released for it (hideStep)
     var broken = false  // hiding failed this launch: stay shown, don't retry until the user clicks
     var iconTrusted = AXIsProcessTrusted()  // the Accessibility state updateIcon last drew (refreshHide redraws on a change)
     var alerted = false  // missing-API alert shown this launch
@@ -57,9 +58,12 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var denied = Set<String>()  // bundles seen on the bar left of us; parked bundles NOT in here are allowed (fail open)
     var osParked: [pid_t: Date] = [:]  // parked although allowed, since when; .distantPast = logged as macOS-hidden (applyHide)
     var lsChecked = Set<pid_t>()  // allowed processes checked against MenuBarAgent's /Applications rule (applyHide)
+    var hadItem = Set<String>()  // bundles that showed an item on the bar this launch (never cleared): Apple ones are allowed again when they relaunch (`unseenBundles`)
     var seenPids = Set<pid_t>()  // processes that have shown an item on the bar (readAndHide); the rest are allowed (`unseenBundles`)
     var shownNew = Set<String>()  // new apps kept shown while hiding until the next hide (Settings › New menu bar apps = Shown)
     var appsWatch: NSKeyValueObservation?  // runningApplications: LSUIElement apps get no didLaunch notification
+    var readGate = ReadGate()
+    var burst = ReapplyBurst()  // screen-change / wake re-apply events
     var generation = 0  // bumped to make an in-flight activation lose
     var tidy = Tidy.idle  // the Ko-fi card's success moment, step by step (SupportPrompt.swift)
     var supportPromptShowing = false  // mirrored in the status menu: the card never takes keyboard focus
@@ -147,8 +151,10 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var ls = resolved()
         // Another registered copy (a build folder, Downloads) can win the lookup over /Applications, e.g. after an
         // install re-registers ours: drop the other copies' LaunchServices records (the files stay) and look again.
-        if ls != me, me.hasPrefix("/Applications/") {
-            for url in NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id) where url.resolvingSymlinksInPath().path != me {
+        let urls = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id)
+        let stale = staleCopies(me: me, resolved: ls, copies: urls.map { $0.resolvingSymlinksInPath().path })
+        if !stale.isEmpty {
+            for url in urls where stale.contains(url.resolvingSymlinksInPath().path) {
                 log("launch: unregistering duplicate \(url.path) from LaunchServices")
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister")
@@ -171,8 +177,11 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleHidden() {
+        burst.userAction()
         guard !disabled else { return }
-        if broken { broken = false } else { hidden.toggle() }  // after a failure the click retries instead of flipping
+        let click = clickToggle(hidden: hidden, latched: broken)  // after a failure the click retries instead of flipping
+        if click.hidden != hidden { hidden = click.hidden }
+        broken = click.latched
         applyHidden()
         tidyToggled()
     }
@@ -245,11 +254,13 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var ncOpen = false  // restriction lifted for Notification Center; applyHide waits
 
     func clockClicked() {
-        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0
+        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame
         DispatchQueue.global(qos: .userInteractive).async {
             var el: AXUIElement?
-            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
-                  let el, text(el, kAXIdentifierAttribute) == "com.apple.menuextra.clock" else { return }
+            guard clearOfOwnIcon(p, own: own),
+                  AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(top - p.y), &el) == .success,
+                  let el, pid(el) != getpid(),
+                  text(el, kAXIdentifierAttribute) == "com.apple.menuextra.clock" else { return }
             DispatchQueue.main.async { [self] in
                 guard assertion != nil, !ncOpen else { return }
                 log("clock: lifting the restriction for Notification Center")
@@ -284,13 +295,17 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Runs `action` on main if the pointer is over bare menu bar (AX role AXMenuBar, not a menu title or an item)
     /// and 20 pt either side is bare too: the gaps between icons (up to 16 pt measured) also report AXMenuBar.
-    /// The hit test runs off main: over our own icon it is answered by our main thread.
+    /// Off main, so never at a point over our own icon and never an attribute read of our own element (C2; I9).
+    /// Inert while our own window is front (Settings): the menu bar is ours then, and main never waits on a read.
     func whenOverEmptyBar(_ action: @escaping () -> Void) {
-        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0  // AX: origin top-left of the primary screen
+        guard !NSApp.isActive else { return }
+        let p = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0, own = status.button?.window?.frame  // AX: origin top-left of the primary screen
         DispatchQueue.global(qos: .userInteractive).async {
             let bare = [-20.0, 0, 20].allSatisfy { dx in
                 var el: AXUIElement?
-                return AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x + dx), Float(top - p.y), &el) == .success
+                return clearOfOwnIcon(CGPoint(x: p.x + dx, y: p.y), own: own)
+                    && AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x + dx), Float(top - p.y), &el) == .success
+                    && el.map { pid($0) != getpid() } == true
                     && el.map { text($0, kAXRoleAttribute) } == kAXMenuBarRole
             }
             if bare { DispatchQueue.main.async(execute: action) }
@@ -299,10 +314,12 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Settings changed the always-hidden list: re-apply in whichever state we're in.
     func alwaysHiddenChanged() {
+        burst.userAction()
         if !hidden && alwaysHidden.isEmpty { stopHiding() } else { hideNow() }
     }
 
     @objc func toggleDisabled() {
+        burst.userAction()
         disabled.toggle()
         broken = false
         log(disabled ? "disabled" : "enabled")
@@ -361,13 +378,12 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let e = NSApp.currentEvent, flags = NSEvent.modifierFlags  // macOS 27 status clicks carry no modifiers/clickCount
         if flags.contains(.option) { return barUp ? hideBar() : showBar() }
         if e?.type == .rightMouseUp || flags.contains(.control) || disabled || !AXIsProcessTrusted() { return popUp(menu, below: button) }
-        switch clickMode(mouseScreen()) {
-        case "toggle": toggleHidden()
-        case "bar": barUp ? hideBar() : showBar()
-        default:  // cycle: expand → icon bar with what's still off the bar (always hidden, overflow) → collapse
-            if hidden { toggleHidden() }
-            else if !barUp, last.contains(where: offBar) { showBar() }
-            else { hideBar(); toggleHidden() }
+        // cycle: expand → icon bar with what's still off the bar (always hidden, overflow) → collapse
+        switch clickAction(mode: clickMode(mouseScreen()), hidden: hidden, barUp: barUp, anyOffBar: last.contains(where: offBar)) {
+        case .toggle: toggleHidden()
+        case .showBar: showBar()
+        case .hideBar: hideBar()
+        case .hideBarThenToggle: hideBar(); toggleHidden()
         }
     }
 
@@ -503,7 +519,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Off the bar right now: parked by macOS, or ours while hidden (AX keeps reporting those at their on-bar frames).
     func offBar(_ e: Extra) -> Bool {
         let b = e.app.bundleIdentifier ?? ""
-        return !e.isVisible || (hidden && !disabled && denied.contains(b)) || (assertion != nil && alwaysHidden.contains(b))
+        return isOffBar(visible: e.isVisible, bundle: b, hidden: hidden, disabled: disabled, denied: denied, restricted: assertion != nil, always: alwaysHidden)
     }
 
     func showBar() {
@@ -626,7 +642,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-feedback") {
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)  // a menu press blocks until the menu closes
 
 if CommandLine.arguments.contains("--list") {
-    for e in extras() { print(e.isVisible ? "visible" : "hidden ", Int(e.x), e.name) }
+    for e in extras(screens: BarScreen.current) { print(e.isVisible ? "visible" : "hidden ", Int(e.x), e.name) }
     exit(0)
 }
 

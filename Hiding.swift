@@ -38,14 +38,16 @@ func restrictMenuBar(to bundles: [String], _ done: @escaping (NSObject?) -> Void
 
 extension Lister {
     /// Display changes and wake can leave MenuBarAgent with a stale layout: release, let items settle, re-apply.
-    // ponytail: fixed 1 s settle; items still parked then are allowed (fail open) until the next 5 s poll re-denies them.
+    // ponytail: 3 s after the last event of a burst (PD-3 B); items still parked then are allowed (fail open) until the next 5 s poll re-denies them; a burst or chain of bursts holds hiding off at most 15 s (PD-5 B).
     @objc func reapply() {
         broken = false
         updateIcon()  // UI state only: the warning triangle goes with `broken`
         guard hidden || !alwaysHidden.isEmpty else { return }
-        log("hide: re-applying after screen change / wake")
-        stopHiding()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.refreshHide() }
+        let ev = burst.event(at: ProcessInfo.processInfo.systemUptime, restricted: assertion != nil)
+        if ev.release { log("hide: re-applying after screen change / wake"); stopHiding() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if self.burst.due(ev.token, at: ProcessInfo.processInfo.systemUptime) { self.refreshHide() }
+        }
     }
 
     func stopHiding() {
@@ -56,18 +58,18 @@ extension Lister {
         allowed = []
     }
 
-    /// AX walk off the main thread (our own item's AX is answered by the main thread), then decide on main.
+    /// AX walk off the main thread (other apps' AX is IPC; our own frame is read on main inside settledRead), then decide on main.
     /// Runs whether or not we hide: `last` is the inventory the menu and icon bar show.
     /// "New menu bar apps" (Settings): Hidden = a never-seen bundle follows its position (new items land leftmost, so it is
     /// hidden while hiding); Shown = it stays on the bar until the user next hides items (`shownNew`). Never the
     /// always-hidden list. The first run only records what's already there.
     func noteNewApps(_ all: [Extra]) {
         let d = UserDefaults.standard
-        let seen = Set(all.compactMap(\.app.bundleIdentifier).filter { !$0.hasPrefix("com.apple.") })
-        guard let known = d.stringArray(forKey: "knownApps").map(Set.init) else { return d.set(seen.sorted(), forKey: "knownApps") }
-        let fresh = seen.subtracting(known)
+        let stored = d.stringArray(forKey: "knownApps")
+        let (known, fresh) = freshApps(all.compactMap(\.app.bundleIdentifier), known: stored)
+        guard stored != nil else { return d.set(known, forKey: "knownApps") }
         guard !fresh.isEmpty else { return }
-        d.set(known.union(fresh).sorted(), forKey: "knownApps")
+        d.set(known, forKey: "knownApps")
         let show = d.string(forKey: "newApps") != "hide"
         log("new menu bar apps, \(show ? "shown" : "hidden"): \(fresh.sorted())")
         if show { shownNew.formUnion(fresh) }
@@ -78,7 +80,7 @@ extension Lister {
         let running = NSWorkspace.shared.runningApplications.compactMap { a in
             a.bundleIdentifier.map { (id: $0, path: a.bundleURL?.standardizedFileURL.path, pid: a.processIdentifier) }
         }
-        return unseenBundles(running, seen: seenPids)
+        return unseenBundles(running, seen: seenPids, hadItem: hadItem)
     }
 
     /// Apply at once from the last inventory (the 5 s poll keeps it fresh), then re-read to catch anything that moved.
@@ -88,24 +90,32 @@ extension Lister {
     /// ponytail: an always-hidden bundle denied earlier this launch makes every hide take the fresh read (+~100 ms).
     func hideNow() {
         let fromMemory = last.contains { !onBar($0.y) && denied.contains($0.app.bundleIdentifier ?? "") }
-        if let m = lastMe, let x = status.button?.window?.frame.midX, abs(x - m.midX) > 1 {
-            log("hide: own item moved \(Int(m.midX)) → \(Int(x)) since the last read, cache skipped")
+        if let m = lastMe, let w = status.button?.window?.frame, ownItemMoved(window: w, lastMe: m, screens: BarScreen.current) {
+            log("hide: own item moved \(Int(m.midX)) → \(Int(w.midX)) since the last read, cache skipped")
         } else if !last.isEmpty, !fromMemory {
             applyHide(last, lastMe)
         }
         refreshHide()
     }
 
-    @objc func refreshHide() { readAndHide(tries: 3) }
+    @objc func refreshHide() {
+        if AXIsProcessTrusted() != iconTrusted { updateIcon() }  // UI state only: the warning icon follows the Accessibility grant
+        guard AXIsProcessTrusted(), readGate.ask() else { return }
+        readAndHide(tries: 3)
+    }
+
+    /// Releases the read gate; runs the one follow-up read that was asked for meanwhile.
+    func readDone() { if readGate.finished() { refreshHide() } }
 
     /// ponytail: 3 reads 0.3 s apart; still moving after that (a width-changing item right of us) = keep the current list.
+    /// Runs only while holding the read gate (taken in `refreshHide`; never `ask` here: the retry would be refused and the gate never released).
+    /// Every exit calls `readDone`. The retries do not re-check AXIsProcessTrusted (at most 2 after a revoke; harmless).
     func readAndHide(tries: Int) {
-        if AXIsProcessTrusted() != iconTrusted { updateIcon() }  // UI state only: the warning icon follows the Accessibility grant
-        guard AXIsProcessTrusted() else { return }
+        let screens = BarScreen.current  // NSScreen on main only (I9)
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let (all, me) = settledRead(extras, ownFrame) else {
+            guard let (all, me) = settledRead({ extras(screens: screens) }, ownFrame) else {
                 return DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    guard tries > 1 else { return log("hide: own item kept moving during the read, list unchanged") }
+                    guard tries > 1 else { log("hide: own item kept moving during the read, list unchanged"); return self.readDone() }
                     self.readAndHide(tries: tries - 1)
                 }
             }
@@ -120,10 +130,13 @@ extension Lister {
                 self.last = all
                 self.lastMe = me
                 let alive = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
-                self.seenPids = self.seenPids.union(all.filter { onBar($0.y) }.map(\.app.processIdentifier)).intersection(alive)
+                self.seenPids = nextSeen(self.seenPids, listed: Set(all.map(\.app.processIdentifier)),
+                                         onBar: Set(all.filter { onBar($0.y) }.map(\.app.processIdentifier)), alive: alive, ownFound: me != nil)
+                self.hadItem.formUnion(all.filter { onBar($0.y) }.compactMap(\.app.bundleIdentifier))
                 self.noteNewApps(all)
                 self.applyHide(all, me)
                 if changed { NotificationCenter.default.post(name: inventoryChanged, object: nil) }  // Settings' app list
+                self.readDone()
             }
         }
     }
@@ -133,21 +146,24 @@ extension Lister {
     /// Several displays: positions are compared as distance from their own display's right edge (`fromRight`).
     func applyHide(_ all: [Extra], _ me: CGRect?) {
         let always = alwaysHidden
-        guard !disabled, hidden || !always.isEmpty, !broken, !ncOpen else { return }
-        // Our own item parked (or gone) = the allow-list is hiding us too: release rather than leave nothing to click.
-        guard let me, onBar(me.minY) else {
+        let own: OwnItem = me == nil ? .notFound : (onBar(me!.minY) ? .onBar : .parked)
+        let gate = hideStep(disabled: disabled, wanted: hidden || !always.isEmpty, latched: broken, missing: ownMissing, held: assertion != nil && !burst.recent(at: ProcessInfo.processInfo.systemUptime), ncOpen: ncOpen, own: own)
+        ownMissing = gate.missing
+        switch gate.step {
+        case .skip: return
+        case .release:
             stopHiding()
-            broken = true
+            broken = gate.latched
             updateIcon()
-            return log("hide: own item \(me == nil ? "not found" : "parked"), released")
+            return log("hide: own item \(own == .notFound ? "not found" : "parked"), released")
+        case .apply: break
         }
-        var right = Set<String>(), left = Set<String>(), parked = Set<String>()
-        for e in all {
-            guard let b = e.app.bundleIdentifier else { continue }
-            if !onBar(e.y) { parked.insert(b) }
-            else if fromRight(e.x + e.width / 2, e.y) < fromRight(me.midX, me.minY) { right.insert(b) }
-            else { left.insert(b) }
-        }
+        // A burst of screen changes is settling: no activation until its trailing read (the release branches above still run).
+        // `denied` is not updated meanwhile: reads of a stale layout teach nothing. User actions end the hold-off (`burst.userAction()`).
+        guard !burst.settling(at: ProcessInfo.processInfo.systemUptime) else { return }
+        guard let me else { return }
+        let items = all.compactMap { e in e.app.bundleIdentifier.map { (id: $0, frame: CGRect(x: e.x, y: e.y, width: e.width, height: e.height)) } }
+        var (right, left, parked) = barSides(items, me: me, screens: BarScreen.current)
         right = rightOfUs(right, left, splitHides: UserDefaults.standard.string(forKey: "splitApps") == "hide")
         // Parked for more than a poll although our list allows it = macOS itself keeps it off the bar: System Settings ›
         // Menu Bar › "Allow in the Menu Bar" is off for that app (MenuBarAgent persists it per app and parks the item at
@@ -167,12 +183,9 @@ extension Lister {
         let newly = left.subtracting(denied).subtracting(right).subtracting(shownNew), back = denied.intersection(right)
         if !newly.isEmpty || !back.isEmpty { log("hide: me \(Int(me.midX)) denied +\(newly.sorted()) -\(back.sorted())") }
         denied = nextDenied(denied, left: left, right: right, shownNew: shownNew)
-        let own = Bundle.main.bundleIdentifier ?? "com.roypadina.SmartHiddenBar"
-        // System owners too: phase 1 never hides macOS's own items (Now Playing may be bundle-owned, not a system id).
-        let system = ["com.apple.MenuBarAgent", "com.apple.controlcenter", "com.apple.systemuiserver"]
         let known = Set(UserDefaults.standard.stringArray(forKey: "knownApps") ?? [])
         let visible = visibleBundles(hidden: hidden, right: right, left: left, parked: parked, known: known, denied: denied)
-        let allow = Set([own] + system).union(visible.subtracting(always)).union(unseenNow()).sorted()
+        let allow = allowList(own: Bundle.main.bundleIdentifier ?? "com.roypadina.SmartHiddenBar", visible: visible, always: always, unseen: unseenNow())
         // Allowed but MenuBarAgent can't match it (outside /Applications, or LaunchServices picks another copy): it stays
         // off the bar while we hide, wherever it sits, and its leaving shifts our icon. Say so once per process.
         for e in all {
@@ -183,11 +196,11 @@ extension Lister {
             log("hide: \(e.app.localizedName ?? id) can't stay on the bar while hiding: macOS shows only apps run from /Applications "
                 + "(runs from \(e.app.bundleURL?.path ?? "?"), LaunchServices: \(ls?.path ?? "none"))")
         }
-        guard allow != allowed || assertion == nil else { return }
+        guard allow != allowed || assertion == nil else { generation += 1; tidyHidden(); return }  // unchanged list: drop any in-flight activation (X-14); already tidy (Ko-fi card)
         generation += 1
         let g = generation
         restrictMenuBar(to: allow) { [self] a in
-            guard g == generation, hidden || !alwaysHidden.isEmpty else { a?.perform(invalidateSel); return }
+            guard g == generation, hidden || !alwaysHidden.isEmpty else { if let a { a.perform(invalidateSel); allowed = [] }; return }  // stale: the next read re-activates the held list (X-15)
             guard let a else {  // fail open, and stop retrying every 5 s until the user clicks again
                 stopHiding()
                 broken = true
