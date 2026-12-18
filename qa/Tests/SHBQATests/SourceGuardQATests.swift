@@ -42,7 +42,8 @@ final class SourceGuardQATests: QACase {
         }
         if calls < 4 { XCTFail("HARNESS: scan found \(calls) count( calls"); return }
         XCTAssertEqual(names, ["reveals", "tidyUps", "appMenuOpened", "iconBarOpened", "supportCard_tip", "supportCard_snooze",
-                               "supportCard_never", "feedbackCard_report", "feedbackCard_notNow", "feedbackCard_never"])
+                               "supportCard_never", "feedbackCard_report", "feedbackCard_notNow", "feedbackCard_never", "settingsOpened"])
+        // The kit's own counts (launches, uncleanExits, guideOpened, whatsNewOpened) live in UsageData.swift; the relay lists them too.
     }
 
     func test_X07_iconCaptureCropsOnlyThePrimaryBar() {

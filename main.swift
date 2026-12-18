@@ -397,7 +397,10 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func grantAccessibility() { openPane("Privacy_Accessibility") }
 
-    @MainActor @objc func openSettings() { AccessoryWindows.shared.show(settings) }
+    @MainActor @objc func openSettings() {
+        if !settings.isVisible { UsageData.count("settingsOpened") }  // the window is kept: count shows, not re-focus
+        AccessoryWindows.shared.show(settings)
+    }
 
     func popUp(_ m: NSMenu, below view: NSView) {
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)

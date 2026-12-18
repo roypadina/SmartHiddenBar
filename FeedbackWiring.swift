@@ -30,6 +30,7 @@ extension Lister {
             onBugSent: { [weak self] in self?.feedbackPrompt.recordBugSent(now: Date(), appVersion: Self.appVersion) })
         UsageData.slug = "smarthiddenbar"
         UsageData.endpoint = { FeedbackWindow.app.endpoint }
+        UsageData.start()
         usageTick()
         Timer.scheduledTimer(timeInterval: 900, target: self, selector: #selector(usageTick), userInfo: nil, repeats: true)
     }

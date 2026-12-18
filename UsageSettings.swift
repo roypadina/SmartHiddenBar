@@ -29,6 +29,7 @@ enum UsageSettings {
             "iconStyle": choice("iconStyle", ["app", "real"], "app"),
             "iconBarNames": flag("iconBarNames"),
             "iconBarSizeDefault": String((d.object(forKey: "iconBarSize") as? Double ?? 24) == 24),
+            "iconBarSize": String(Int(d.object(forKey: "iconBarSize") as? Double ?? 24)),  // slider 16...48
             "alwaysHidden": UsageData.bucket(d.stringArray(forKey: "alwaysHidden")?.count ?? 0),
             "shortcutToggle": shortcut("toggleShortcut"),
             "shortcutBar": shortcut("barShortcut"),

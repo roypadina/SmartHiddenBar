@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Usage data (when on) also says how the app was installed (Homebrew or download), Sparkle's update settings, launches and whether the last run quit normally, how often Settings, the Guide and What's New are opened, and the icon bar size. README › Privacy lists every field.
+
 ### Fixed
 - After a display change or wake, the menu bar no longer flickers between shown and hidden several times: items stay shown until the displays settle, then hide once, about 3 seconds after the last change (a single change used to keep them shown about 1 second). Hiding by click or shortcut still applies at once.
 - SmartHiddenBar no longer crashes now and then when displays are plugged in, rearranged or wake from sleep, or when you click or hover the menu bar right next to its icon.

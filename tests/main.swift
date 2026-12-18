@@ -186,11 +186,14 @@ usage.set(["Studio Display": "toggle"], forKey: "clickModes")
 usage.set(-1, forKey: "autoRehideSeconds")
 let snap = UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle"], launchAtLogin: true, accessibility: true, screenRecording: false)
 precondition(Set(snap.keys) == ["itemsHidden", "disabled", "autoRehide", "hoverReveal", "clickEmptyBar", "splitApps", "newApps", "clickMode", "multiDisplay",
-                                "iconStyle", "iconBarNames", "iconBarSizeDefault", "alwaysHidden", "shortcutToggle", "shortcutBar", "shortcutApps",
+                                "iconStyle", "iconBarNames", "iconBarSizeDefault", "iconBarSize", "alwaysHidden", "shortcutToggle", "shortcutBar", "shortcutApps",
                                 "shortcutSettings", "shortcutQuit", "accessibility", "screenRecording", "launchAtLogin"], "settings snapshot keys")
 precondition(snap["alwaysHidden"] == "1-2" && snap["shortcutToggle"] == "true" && snap["shortcutBar"] == "false" && snap["autoRehide"] == "leave"
              && snap["clickMode"] == "cycle+toggle" && snap["multiDisplay"] == "true" && snap["itemsHidden"] == "true", "settings snapshot values")
 precondition(snap.values.allSatisfy { $0.count <= 12 }, "settings carry enums/bools/buckets only")
+precondition(UsageData.launchCounts(wasRunning: true) == ["launches", "uncleanExits"]
+             && UsageData.updateSettings(info: [:], defaults: usage, sparkle: false) == ["updateChecks": "none"]
+             && UsageData.installSource(app: URL(fileURLWithPath: "/tmp/X.app"), sandboxed: true, caskrooms: ["/nonexistent"]) == "unknown", "usage kit")
 precondition(UsageSettings.snapshot(usage, clickModes: [], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "none", "no screens: none")
 precondition(UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle", "bar", "x"], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "other",
              "click mode value stays within the relay's 16 characters")
