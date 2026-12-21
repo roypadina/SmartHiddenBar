@@ -43,7 +43,7 @@ brew install --cask roypadina/tap/smarthiddenbar
 - **Click mode per display.** Show → icon bar → hide (default on the built-in display), plain show / hide (default on external displays), or icon bar only.
 - **Always hidden.** Pick apps that stay off the bar even while items are shown; reach them from the icon bar. Choose whether newly installed menu bar apps start shown or hidden.
 - **Icon bar.** Everything currently off the bar, as a row of icons under SmartHiddenBar's icon: ⌥-click, the click mode, or a keyboard shortcut (⌃⌥B by default, recordable in Settings). Hover an icon for its name; adjustable icon size.
-- **Hover or click empty menu bar space** to show / hide (both optional).
+- **Hover or click empty menu bar space** to show / hide (both optional; paused while a SmartHiddenBar window is in front).
 - **Right-click menu.** Show Items / Hide Items, Disable/Enable SmartHiddenBar (disabled = nothing hidden, always-hidden included, as if quit), a **Menu Bar Apps** submenu listing every third-party menu bar app (icon + name), Settings…, About, Support and Quit SmartHiddenBar. Most have their own recordable shortcut.
 - **Menu mirroring.** Pick a hidden item and use its menu from under the icon you clicked, without unhiding it.
 - **Real menu bar icons (optional).** With Screen Recording, the icon bar shows each item's actual menu-bar icon instead of the app icon.
@@ -125,7 +125,7 @@ menu items pressed, through the Accessibility API (`AXExtrasMenuBar`). Mirroring
 
 ## Privacy
 
-**Usage data (on by default).** Once a day SmartHiddenBar sends one anonymous report, so I can see which versions and features are used and what to fix next. The report never holds the names of your menu bar apps, your shortcuts, display names, file paths or anything that identifies you. It holds:
+**Usage data (on by default).** Once a day SmartHiddenBar sends one anonymous report, so I can see which versions and features are used and what to fix next. The report never holds the names of your menu bar apps (except my own apps, see below), your shortcuts, display names, file paths or anything that identifies you. It holds:
 
 - a random ID made on your Mac (not tied to you, your Mac or your Apple ID), the day, the app version and build, the macOS major version (for example 27), Apple Silicon or Intel, and your language;
 - how long ago SmartHiddenBar was first run (or first run with the version that added the Ko-fi card), in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
@@ -195,7 +195,7 @@ Free, open-source Mac menu-bar apps and terminal tools, all on one site: **[apps
 
 If SmartHiddenBar tidies your menu bar, you can support its development — it's optional and always appreciated.
 
-Once in a while, SmartHiddenBar asks too. A small receipt card shows up about 10 seconds after you tidy the bar: you showed the hidden items, used one, and they were hidden again, by you or by auto-rehide. It only appears after more than 40 of those tidy-ups, and at most 3 times a year. "Ask me in 2 weeks" snoozes it, and "Nope, don't ask again" keeps it away until the next major version. If a SmartHiddenBar window, update prompt or the icon bar opens while the card is still open, it closes and counts as a snooze; one left unanswered for 5 minutes, or when you step away (2 minutes without input, sleep or screen lock), fades and counts as a snooze too. It never shows while a SmartHiddenBar window, update prompt, the icon bar or any app's menu is open, never takes keyboard focus, and its count stays on your Mac.
+Once in a while, SmartHiddenBar asks too. A small receipt card shows up about 10 seconds after you tidy the bar: you showed the hidden items, used one, and they were hidden again, by you or by auto-rehide. It only appears after more than 40 of those tidy-ups, and at most 3 times a year. "Ask me in 2 weeks" snoozes it, and "Nope, don't ask again" keeps it away until the next major version. If a SmartHiddenBar window, update prompt or the icon bar opens while the card is still open, it closes and counts as a snooze; one left unanswered for 5 minutes, or when you step away (2 minutes without input, sleep or screen lock) or a call starts, fades and counts as a snooze too. It never shows while a SmartHiddenBar window, update prompt, the icon bar or any app's menu is open, never takes keyboard focus, and its count stays on your Mac.
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/roypadina)
 

@@ -90,12 +90,12 @@ extension Lister {
         let d = UserDefaults.standard
         // Not now: the bar not tidy any more (shown, failed, disabled), SmartHiddenBar's own UI up (Settings, About,
         // Welcome, Sparkle, an alert, the icon bar, a menu), any app's menu open, a mouse button down, nobody settled at
-        // the desk (input in the last 10 s), or a call.
+        // the desk (input in the last 10 s), mid-typing, or a call.
         guard hidden, assertion != nil, !broken, !disabled, !supportPromptShowing, !feedbackCardShowing, !bar.isVisible,
               !GuideWindow.isShowing, !GuideLauncher.quietForSupport(now: now),
               !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
               RunLoop.main.currentMode != .eventTracking,
-              !SupportPanel.screenLocked, SupportPanel.idleSeconds() < 10, !SupportPanel.micInUse(), !SupportPanel.menuOpen(),
+              !SupportPanel.screenLocked, SupportPanel.idleSeconds() < 10, SupportPanel.idleSeconds(.keyDown) > 2, !SupportPanel.micInUse(), !SupportPanel.menuOpen(),
               NSEvent.pressedMouseButtons == 0,  // mid-click or drag
               let installDate = d.object(forKey: Self.supportInstallDateKey) as? Date else { return }
         let tidyUps = d.integer(forKey: Self.supportTidyUpsKey)
@@ -247,20 +247,20 @@ enum SupportPanel {
         AccessibilityNotification.Announcement(
             "SmartHiddenBar: \(tidyUps.formatted()) tidy-ups\(SupportPromptView.sinceText(since).map { " since \($0)" } ?? ""), your menu bar out of the way. Tip a coffee on Ko-fi? Options are in the SmartHiddenBar menu: right-click its icon."
         ).post()
-        Task {  // unanswered 5 min, or 2 min without input (walked off): fade away as "Ask me in 2 weeks"
+        Task {  // unanswered 5 min, 2 min without input (walked off), or a call started: fade away as "Ask me in 2 weeks"
             for _ in 0..<20 {
                 try? await Task.sleep(for: .seconds(15))
                 guard panel === p else { return }
-                if idleSeconds() > 120 { break }
+                if idleSeconds() > 120 || micInUse() { break }
             }
             respond(.snooze)
             close()
         }
     }
 
-    /// Seconds since the last keyboard/mouse input.
-    static func idleSeconds() -> TimeInterval {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    /// Seconds since the last keyboard/mouse input, or the last one of a given type.
+    static func idleSeconds(_ type: CGEventType = CGEventType(rawValue: ~0)!) -> TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
     }
 
     static var screenLocked: Bool {

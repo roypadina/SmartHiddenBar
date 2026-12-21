@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-22
+
 ### Changed
+- Click-empty-bar and hover-reveal do nothing while Settings or another SmartHiddenBar window is in front.
+- An open Ko-fi card goes away when a call starts; it counts as "Ask me in 2 weeks".
+- The Ko-fi and feedback cards no longer appear while you are typing.
+- The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 - Usage data (when on) also says how the app was installed (Homebrew or download), Sparkle's update settings, launches and whether the last run quit normally, how often Settings, the Guide and What's New are opened, and the icon bar size. README › Privacy lists every field.
 
 ### Fixed
@@ -20,10 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With two displays, hiding no longer lags for a moment after the active menu bar switches to the other display.
 - A display or dock that keeps sending connect/disconnect signals less than 8 seconds apart no longer keeps every menu bar item shown or flashing: hiding comes back within about 20 seconds. Slower signals still show the items for a few seconds each.
 - With a second display, a snoozed Ko-fi card now flies into the SmartHiddenBar icon on whichever display shows it, and no longer aims at a spot hidden behind a notch.
-
-### Changed
-- Click-empty-bar and hover-reveal do nothing while the Settings window is in front.
-- The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 
 ## [1.9.0] - 2026-12-11
 

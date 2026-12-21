@@ -17,7 +17,7 @@ enum GuideApp {
     static func present(_ window: NSWindow) { AccessoryWindows.shared.show(window) }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.9.0"
+    static let reviewedFor = "1.9.1"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.8.0",
@@ -60,7 +60,11 @@ enum GuideApp {
         GuidePage(news: "new-apps", introduced: "1.8.2",
                   title: "New menu bar apps always show up",
                   text: "A menu bar app installed or relaunched while items were hidden no longer goes missing. In Settings › Always Hidden, choose whether new apps start Shown or Hidden; it never puts them on the Always Hidden list.",
-                  picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden")
+                  picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden"),
+        GuidePage(news: "fixes", introduced: "1.9.1",
+                  title: "Fixes in this update",
+                  text: "Hiding comes back by itself after the lock screen or display sleep. Plugging in a display no longer makes the menu bar flicker or crashes the app. With two displays, each menu bar is read on its own. All Release Notes has the rest.",
+                  picture: "A menu bar with a notch, a few app icons and the SmartHiddenBar icon to their right.", art: .menuBar)
     ]
 }
 
