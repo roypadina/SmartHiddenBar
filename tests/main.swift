@@ -117,6 +117,9 @@ precondition(mayAsk(ask, day: 100, version: "2.0.0"), "never: next major and 90 
 ask = SupportPromptState()
 for d in [10.0, 40, 70] { ask.recordShown(install.addingTimeInterval(d * day)) }
 precondition(!mayAsk(ask, day: 300) && mayAsk(ask, day: 376), "at most 3 asks per rolling 365 days")
+ask = SupportPromptState()
+ask.recordShown(install.addingTimeInterval(10 * day))
+precondition(!mayAsk(ask, day: 10.1) && mayAsk(ask, day: 24), "a card cut off by a quit counts as a snooze")
 precondition((try? JSONDecoder().decode(SupportPromptState.self, from: Data("{}".utf8))) == SupportPromptState(), "empty state decodes")
 let partial = try! JSONDecoder().decode(SupportPromptState.self, from: Data(#"{"snoozedUntil":0,"futureKey":1}"#.utf8))
 precondition(partial.snoozedUntil == Date(timeIntervalSinceReferenceDate: 0) && partial.shownAt.isEmpty,
