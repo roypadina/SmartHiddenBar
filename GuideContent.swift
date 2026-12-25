@@ -61,9 +61,10 @@ enum GuideApp {
                   title: "New menu bar apps always show up",
                   text: "A menu bar app installed or relaunched while items were hidden no longer goes missing. In Settings › Always Hidden, choose whether new apps start Shown or Hidden; it never puts them on the Always Hidden list.",
                   picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden"),
-        GuidePage(news: "fixes", introduced: "1.9.1",
+        GuidePage(news: "fixes", introduced: "1.9.1", updated: "1.9.2",
+                  changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "Hiding comes back by itself after the lock screen or display sleep. Plugging in a display no longer makes the menu bar flicker or crashes the app. With two displays, each menu bar is read on its own. All Release Notes has the rest.",
+                  text: "If SmartHiddenBar quits or your Mac shuts down while the Ko-fi card is open, the card now waits two weeks before it comes back.",
                   picture: "A menu bar with a notch, a few app icons and the SmartHiddenBar icon to their right.", art: .menuBar)
     ]
 }
