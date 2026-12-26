@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Settings, About and Welcome have a new look. Every setting keeps its name, order and default.
 
+### Fixed
+- The Guide and What's New windows use the app's own colours again, and the example text in the feedback form's title field is light again.
+
 ## [1.9.2] - 2026-12-25
 
 ### Fixed

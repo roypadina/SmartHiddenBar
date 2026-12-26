@@ -1,3 +1,4 @@
+import PadinaDesignSystem
 import SwiftUI
 
 /// SmartHiddenBar's side of the guide kit (GuideState.swift + GuideWindow.swift are vendored and identical in every app):
@@ -7,6 +8,8 @@ import SwiftUI
 @MainActor
 enum GuideApp {
     static let name = "SmartHiddenBar"
+    /// The shared look with the app's accent: the guide window's colours.
+    static let theme = PDTheme()
     static let releaseNotes = URL(string: "https://apps.roypadina.synology.me/apps/smarthiddenbar/")!
     static var version: String { Lister.appVersion }
     /// Other things the guide waits for: Welcome, the Ko-fi and feedback cards, the icon bar, a shortcut being recorded.
