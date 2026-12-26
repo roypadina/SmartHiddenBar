@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import PadinaDesignSystem
 import SwiftUI
 
 // MARK: Global shortcuts — Carbon hot keys, recorded in Settings. Stored per action as "keyCode:carbonMods"; "" = off.
@@ -135,18 +136,17 @@ struct ShortcutRow: View {
     init(key: String, label: String) { self.key = key; self.label = label; _value = AppStorage(wrappedValue: "", key) }
 
     var body: some View {
-        LabeledContent {
-            HStack {
-                Button(hk.recording == key ? "Press shortcut…" : Shortcut(value)?.label ?? "Record") {
-                    hk.recording == key ? hk.stopRecording() : hk.record(key)
-                }
-                if !value.isEmpty, hk.recording != key {
+        PDLine(label, problem: hk.problems[key] ?? "") {
+            HStack(spacing: PDSpace.gap) {
+                let recording = hk.recording == key, title = recording ? "Press shortcut…" : Shortcut(value)?.label ?? "Record"
+                Button(title) { recording ? hk.stopRecording() : hk.record(key) }
+                    .pdButton(recording ? .tinted : .quiet, small: true, tip: recording ? "Esc cancels, Delete turns it off" : "Click, then press the new shortcut")
+                    .accessibilityLabel(label).accessibilityValue(title)
+                if !value.isEmpty, !recording {
                     Button("Off") { value = ""; hk.register() }
+                        .pdButton(small: true, tip: "Turn this shortcut off").accessibilityLabel("Off, \(label)")
                 }
             }
-        } label: {
-            Text(label)
-            if let p = hk.problems[key] { Text(p).foregroundStyle(.red) }
         }
     }
 }

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Settings, About and Welcome have a new look. Every setting keeps its name, order and default.
+
 ## [1.9.2] - 2026-12-25
 
 ### Fixed

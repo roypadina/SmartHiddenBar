@@ -17,7 +17,16 @@ if [ ! -d "$SPARKLE/Sparkle.framework" ]; then
   tar -xJf "$SPARKLE.tar.xz" -C "$SPARKLE" ./Sparkle.framework ./bin
   rm -f "$SPARKLE.tar.xz"
 fi
+# PadinaDesignSystem (the look of Settings, Welcome and About): one tag, checked against its commit, cached in build/,
+# built into the app as a static module.
+PD_VERSION=0.1.9
+PD_COMMIT=c976152edfb2c7cb8cbe44ae4a53858f84cbd69e
+PD=build/padinadesignsystem-$PD_VERSION
+[ -d "$PD/.git" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "$PD_VERSION" https://github.com/roypadina/PadinaDesignSystem "$PD"
+[ "$(git -C "$PD" rev-parse HEAD)" = "$PD_COMMIT" ] || { echo "PadinaDesignSystem $PD_VERSION is not commit $PD_COMMIT" >&2; exit 1; }
+"$PD/Scripts/build-module.sh" build/pd-module arm64-apple-macos27.0
 swiftc -O -target arm64-apple-macos27.0 -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+  -I build/pd-module -L build/pd-module -lPadinaDesignSystem \
   *.swift -o "$APP/Contents/MacOS/SmartHiddenBar"
 cp Info.plist "$APP/Contents/"
 # Relay for Report a Bug + usage data: release builds only, never committed, so forks and source builds post nowhere.

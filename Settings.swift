@@ -1,4 +1,5 @@
 import OSLog
+import PadinaDesignSystem
 import SwiftUI
 
 // MARK: Settings (defaults domain com.roypadina.SmartHiddenBar)
@@ -24,6 +25,14 @@ func menuBarApps() -> [(id: String, name: String)] {
     return names.map { ($0.key, $0.value) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 }
 
+/// The Settings window: one page, so no sidebar, its name in the title bar.
+struct SettingsRoot: View {
+    var body: some View {
+        PDSettings([PDSettingsPage("SmartHiddenBar Settings", symbol: "gearshape") { SettingsView() }],
+                   selection: .constant("SmartHiddenBar Settings"))
+    }
+}
+
 struct SettingsView: View {
     @AppStorage("autoRehideSeconds") var rehide = 0
     @AppStorage("iconStyle") var iconStyle = "app"
@@ -40,55 +49,56 @@ struct SettingsView: View {
     @State var apps = menuBarApps()
     @State var asked = false  // Screen Recording already requested once from here: the button opens Settings instead
     @State var usageData = UsageData.enabled
+    @Environment(\.pdTheme) private var theme
 
-    /// First section while Accessibility is missing (nothing hides without it), otherwise between Icon Bar and Always Hidden.
+    /// First group while Accessibility is missing (nothing hides without it), otherwise between Icon Bar and Always Hidden.
     var permissions: some View {
-        Section {
-            LabeledContent("Accessibility") {
-                HStack {
-                    Text(axOK ? "Granted" : "Not granted").foregroundStyle(.secondary)
+        PDGroup("Permissions", caption: "Accessibility lets SmartHiddenBar see other apps' menu bar items. Required: without it nothing hides. Screen Recording only shows real menu bar icons in the icon bar. Optional.") {
+            PDLine("Accessibility", problem: axOK ? "" : "Required: without it nothing hides.") {
+                HStack(spacing: PDSpace.gap) {
+                    PDPill(axOK ? "Granted" : "Not granted", symbol: axOK ? "checkmark" : "exclamationmark.triangle.fill", role: axOK ? .ready : .fix)
                     Button("Open System Settings") { openPane("Privacy_Accessibility") }
+                        .pdButton(small: true, tip: "Privacy & Security, Accessibility")
+                        .accessibilityLabel("Open System Settings, Accessibility")
                 }
             }
-            LabeledContent("Screen Recording") {
-                HStack {
-                    Text(screenOK ? "Granted" : "Not granted").foregroundStyle(.secondary)
+            PDLine("Screen Recording") {
+                HStack(spacing: PDSpace.gap) {
+                    PDPill(screenOK ? "Granted" : "Not granted", symbol: screenOK ? "checkmark" : "minus", role: screenOK ? .ready : .quiet)
                     Button(screenOK || asked ? "Open System Settings" : "Request") {
                         if screenOK || asked { openPane("Privacy_ScreenCapture") } else { asked = true; screenOK = CGRequestScreenCaptureAccess() }
                     }
+                    .pdButton(small: true, tip: screenOK || asked ? "Privacy & Security, Screen Recording" : "macOS asks for your OK")
+                    .accessibilityLabel(screenOK || asked ? "Open System Settings, Screen Recording" : "Request Screen Recording")
                 }
             }
-        } header: { Text("Permissions") } footer: {
-            Text("Accessibility lets SmartHiddenBar see other apps' menu bar items. Required: without it nothing hides. Screen Recording only shows real menu bar icons in the icon bar. Optional.")
-                .foregroundStyle(.secondary)
         }
     }
 
     var body: some View {
-        Form {
+        PDPane {
             if !axOK { permissions }
-            Section {
+            PDGroup("General", caption: "macOS hides whole apps, so an app with icons on both sides of the SmartHiddenBar icon shows or hides all of them together.") {
                 LaunchAtLoginToggle()
-                Picker("Auto-rehide after", selection: $rehide) {
+                PDPicker("Auto-rehide after", selection: $rehide) {
                     Text("Never").tag(0)
                     ForEach([5, 10, 30, 60], id: \.self) { Text("\($0) s").tag($0) }
                     Text("When the pointer leaves the menu bar").tag(-1)
                 }
-                Toggle("Show items when hovering empty menu bar space", isOn: $hoverReveal)
-                Toggle("Click empty menu bar space to show / hide", isOn: $clickEmptyBar)
-                Button("SmartHiddenBar Guide") { GuideWindow.showTour() }
-                    .help("A short tour of hiding items, the icon bar and Settings")
-                Picker("Apps on both sides of the icon", selection: $splitApps) {
+                PDToggle("Show items when hovering empty menu bar space", isOn: $hoverReveal)
+                PDToggle("Click empty menu bar space to show / hide", isOn: $clickEmptyBar)
+                PDBlock {
+                    Button("SmartHiddenBar Guide") { GuideWindow.showTour() }
+                        .pdButton(small: true, tip: "A short tour of hiding items, the icon bar and Settings")
+                }
+                PDPicker("Apps on both sides of the icon", selection: $splitApps) {
                     Text("Show").tag("show")
                     Text("Hide").tag("hide")
                 }.onChange(of: splitApps) { lister.burst.userAction(); if lister.hidden { lister.hideNow() } }
-            } header: { Text("General") } footer: {
-                Text("macOS hides whole apps, so an app with icons on both sides of the SmartHiddenBar icon shows or hides all of them together.")
-                    .foregroundStyle(.secondary)
             }
-            Section {
+            PDGroup("Click", caption: "What a left click on the SmartHiddenBar icon does on each display. ⌥-click always opens the icon bar.") {
                 ForEach(NSScreen.screens, id: \.localizedName) { screen in
-                    Picker(screen.localizedName, selection: Binding(
+                    PDPicker(screen.localizedName, selection: Binding(
                         get: { clickModes[screen.localizedName] ?? defaultClickMode(screen) },
                         set: { clickModes[screen.localizedName] = $0; UserDefaults.standard.set(clickModes, forKey: "clickModes") })) {
                         Text("Show → icon bar → hide").tag("cycle")
@@ -96,95 +106,86 @@ struct SettingsView: View {
                         Text("Icon bar only").tag("bar")
                     }
                 }
-            } header: { Text("Click") } footer: {
-                Text("What a left click on the SmartHiddenBar icon does on each display. ⌥-click always opens the icon bar.").foregroundStyle(.secondary)
             }
-            Section {
+            PDGroup("Shortcuts", caption: "Click a shortcut, then press it with ⌃, ⌥ or ⌘. Esc cancels, Delete turns it off. List apps opens any menu bar app's menu from the keyboard.") {
                 ForEach(shortcutActions, id: \.key) { ShortcutRow(key: $0.key, label: $0.label) }
-            } header: { Text("Shortcuts") } footer: {
-                Text("Click a shortcut, then press it with ⌃, ⌥ or ⌘. Esc cancels, Delete turns it off. List apps opens any menu bar app's menu from the keyboard.")
-                    .foregroundStyle(.secondary)
             }
-            Section {
-                Picker("Icons", selection: $iconStyle) {
+            PDGroup("Icon Bar", caption: iconStyle == "real" && !screenOK
+                    ? "Screen Recording isn't granted, so app icons are shown. Grant it under Permissions."
+                    : "Real icons need Screen Recording; macOS asks about once a month whether to keep allowing screen access.") {
+                PDPicker("Icons", selection: $iconStyle) {
                     Text("App icons").tag("app")
                     Text("Real menu bar icons").tag("real")
                 }.onChange(of: iconStyle) { _, style in
                     if style == "real", !CGPreflightScreenCaptureAccess() { asked = true; _ = CGRequestScreenCaptureAccess() }
                 }
-                LabeledContent("Icon size") {
-                    HStack {
-                        Slider(value: $iconSize, in: 16...48, step: 2).labelsHidden()
-                        Text("\(Int(iconSize)) pt").monospacedDigit().foregroundStyle(.secondary)
+                PDLine("Icon size") {
+                    HStack(spacing: PDSpace.gap) {
+                        Slider(value: $iconSize, in: 16...48, step: 2).labelsHidden().accessibilityLabel("Icon size").frame(width: 220)
+                        Text("\(Int(iconSize)) pt").monospacedDigit().foregroundStyle(theme.secondaryInk)
                     }
                 }
-                Toggle("Show names in icon bar", isOn: $names)
-            } header: { Text("Icon Bar") } footer: {
-                Text(iconStyle == "real" && !screenOK
-                     ? "Screen Recording isn't granted, so app icons are shown. Grant it under Permissions."
-                     : "Real icons need Screen Recording; macOS asks about once a month whether to keep allowing screen access.")
-                    .foregroundStyle(.secondary)
+                PDToggle("Show names in icon bar", isOn: $names)
             }
             if axOK { permissions }
-            Section {
-                Picker("New menu bar apps", selection: $newApps) {
+            PDGroup("Always Hidden", caption: "Stay hidden even when items are shown; reach them from the icon bar.") {
+                PDPicker("New menu bar apps", selection: $newApps) {
                     Text("Shown").tag("show")
                     Text("Hidden").tag("hide")
                 }
                 ForEach(apps, id: \.id) { app in
-                    Toggle(isOn: Binding(
-                        get: { always.contains(app.id) },
-                        set: { on in
-                            if on { always.insert(app.id) } else { always.remove(app.id) }
-                            UserDefaults.standard.set(always.sorted(), forKey: "alwaysHidden")
-                            lister.alwaysHiddenChanged()
-                        })) {
-                        Label {
-                            Text(app.name)
-                        } icon: {
+                    PDBlock {
+                        HStack(spacing: 10) {
                             Image(nsImage: NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id)
                                 .map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage())
-                                .resizable().frame(width: 16, height: 16)
+                                .resizable().frame(width: 16, height: 16).accessibilityHidden(true)
+                            Text(app.name).font(PDType.font(13)).accessibilityHidden(true)  // the switch says it
+                            Spacer(minLength: 8)
+                            Toggle(app.name, isOn: Binding(
+                                get: { always.contains(app.id) },
+                                set: { on in
+                                    if on { always.insert(app.id) } else { always.remove(app.id) }
+                                    UserDefaults.standard.set(always.sorted(), forKey: "alwaysHidden")
+                                    lister.alwaysHiddenChanged()
+                                }))
+                                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
                         }
                     }
                 }
-                if apps.isEmpty { Text("No menu bar apps found yet").foregroundStyle(.secondary) }
-            } header: { Text("Always Hidden") } footer: {
-                Text("Stay hidden even when items are shown; reach them from the icon bar.").foregroundStyle(.secondary)
+                if apps.isEmpty { PDNothing("No menu bar apps found yet") }
             }
             if !UsageData.endpoint().isEmpty {  // builds without a relay send nothing, so no switch either
-                Section {
-                    Toggle("Share anonymous usage data", isOn: $usageData)
+                PDGroup("Usage Data", caption: "Once a day: app version, macOS version, how the app was installed, its update settings, which settings are on and counts such as tidy-ups, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never the names of any other apps, your shortcuts or file paths. Turning this off deletes the ID.") {
+                    PDToggle("Share anonymous usage data", isOn: $usageData)
                         .onChange(of: usageData) { _, on in UsageData.enabled = on }
-                } header: {
-                    Text("Usage Data")
-                } footer: {
-                    Text("Once a day: app version, macOS version, how the app was installed, its update settings, which settings are on and counts such as tidy-ups, launches and Settings opened, and which of my other apps are installed, with a random ID that isn't tied to you or your Mac. Never the names of any other apps, your shortcuts or file paths. Turning this off deletes the ID.")
-                        .foregroundStyle(.secondary)
                 }
             }
-            Section("About") {
-                HStack(spacing: 12) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48).accessibilityHidden(true)
-                    VStack(alignment: .leading) {
-                        Text("SmartHiddenBar").font(.headline)
-                        Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")").foregroundStyle(.secondary)
-                        Button("Check for Updates…") { Updates.check() }
+            PDGroup("About") {
+                PDBlock {
+                    HStack(spacing: 12) {
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("SmartHiddenBar").font(PDType.title)
+                            Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")").foregroundStyle(theme.secondaryInk)
+                            Button("Check for Updates…") { Updates.check() }.pdButton(small: true, tip: "Look for a newer version")
+                        }
                     }
                 }
-                HStack {
-                    Button("About SmartHiddenBar…") { AboutWindow.show() }
-                    Button("Welcome Guide…") { WelcomeWindow.show() }
+                PDBlock {
+                    HStack(spacing: PDSpace.gap) {
+                        Button("About SmartHiddenBar…") { AboutWindow.show() }.pdButton(small: true, tip: "Who made it, and where to report an issue")
+                        Button("Welcome Guide…") { WelcomeWindow.show() }.pdButton(small: true, tip: "The window from the first launch")
+                    }
                 }
-                HStack {
-                    Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(kofiURL) }.buttonStyle(.borderedProminent)
-                    Button("Reveal log") { NSWorkspace.shared.activateFileViewerSelecting([logURL]) }
+                PDBlock {
+                    HStack(spacing: PDSpace.gap) {
+                        Button("Support on Ko-fi ☕") { NSWorkspace.shared.open(kofiURL) }.pdButton(.filled, small: true, tip: "Open ko-fi.com in the browser")
+                        Button("Reveal log") { NSWorkspace.shared.activateFileViewerSelecting([logURL]) }.pdButton(small: true, tip: "Show the log file in Finder")
+                    }
                 }
             }
         }
-        .formStyle(.grouped)
         .onAppear { usageData = UsageData.enabled }  // `defaults write … usageDataEnabled` may have changed it
-        .frame(width: 460, height: UsageData.endpoint().isEmpty ? 620 : 720)  // ponytail: fixed size, the grouped form scrolls if a section grows
         // ponytail: permission state refreshes when the app reactivates (e.g. back from System Settings), not live.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             axOK = AXIsProcessTrusted()
@@ -267,28 +268,29 @@ enum AboutWindow {
 
 struct AboutView: View {
     private let info = Bundle.main.infoDictionary ?? [:]
+    @Environment(\.pdTheme) private var theme
 
     var body: some View {
         VStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
             VStack(spacing: 2) {
-                Text("SmartHiddenBar").font(.title.bold())
+                Text("SmartHiddenBar").font(PDType.font(22, .heavy))
                 Text("Version \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
-                    .font(.callout).foregroundStyle(.secondary)
-                Button("Check for Updates…") { Updates.check() }.padding(.top, 4)
+                    .font(PDType.meta).foregroundStyle(theme.secondaryInk)
+                Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
             }
             VStack(spacing: 8) {
-                Text("Made by Roy Padina").font(.headline)
+                Text("Made by Roy Padina").font(PDType.title)
                 Text("I'm a software engineer from Israel who builds small, focused Mac tools to fix the little annoyances in my own day — then shares them free and open source.")
                 Text("If this app saves you time, a coffee on Ko-fi keeps the next one coming. ☕")
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Link(destination: kofiURL) { Text("Support on Ko-fi ☕").frame(minWidth: 140) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                Link(destination: URL(string: "https://github.com/roypadina/SmartHiddenBar")!) { Text("GitHub").frame(minWidth: 70) }
-                    .buttonStyle(.bordered).controlSize(.large)
+                Link(destination: kofiURL) { Text("Support on Ko-fi ☕").frame(minWidth: 130) }
+                    .pdButton(.filled, tip: "Open ko-fi.com in the browser")
+                Link(destination: URL(string: "https://github.com/roypadina/SmartHiddenBar")!) { Text("GitHub").frame(minWidth: 60) }
+                    .pdButton(tip: "The source code")
             }
             HStack(spacing: 16) {
                 Link("Report an issue", destination: URL(string: "https://github.com/roypadina/SmartHiddenBar/issues")!)
@@ -296,40 +298,44 @@ struct AboutView: View {
                     .buttonStyle(.link)
                     .help("A short tour of hiding items, the icon bar and Settings")
             }
-            .font(.callout)
+            .font(PDType.meta)
+            .foregroundStyle(theme.accent)  // the words are links: they keep a link's colour
 
-            Divider()
+            theme.stroke.frame(height: 1)
 
             VStack(spacing: 8) {
-                Text("Have an idea, or want to help build it?").font(.headline)
+                Text("Have an idea, or want to help build it?").font(PDType.title)
                 Text("Feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(PDType.meta)
+                    .foregroundStyle(theme.secondaryInk)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack {
                     Link(destination: URL(string: "https://github.com/roypadina/SmartHiddenBar/issues/new?template=feature_request.yml")!) {
-                        Text("Request a feature").frame(minWidth: 120)
+                        Text("Request a feature").frame(minWidth: 110)
                     }
-                    .buttonStyle(.bordered)
+                    .pdButton(tip: "Opens a new issue on GitHub")
 
                     Link(destination: URL(string: "https://github.com/roypadina/SmartHiddenBar/blob/main/CONTRIBUTING.md")!) {
-                        Text("Contribute").frame(minWidth: 90)
+                        Text("Contribute").frame(minWidth: 80)
                     }
-                    .buttonStyle(.bordered)
+                    .pdButton(tip: "How to send a change")
                 }
             }
-            Divider().padding(.vertical, 4)
+            theme.stroke.frame(height: 1).padding(.vertical, 4)
             VStack(spacing: 3) {
                 Text("Hiding approach from [Hidden Bar](https://github.com/dwarvesf/hidden) by Dwarves Foundation · MIT")
                 Text("© Roy Padina · MIT")
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(PDType.small).foregroundStyle(theme.secondaryInk)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
         }
+        .font(PDType.font(13)).foregroundStyle(theme.ink).tint(theme.accent)
         .padding(24)
         .frame(width: 380)
+        .background(theme.window)
+        .environment(\.pdFloats, .system)  // an ordinary window: the system's tooltips
     }
 }

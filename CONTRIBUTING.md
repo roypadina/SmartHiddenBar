@@ -30,7 +30,9 @@ Create your own self-signed code-signing certificate and edit `ID` in `build.sh`
 
 Plain Swift files in the repo root, compiled together by `swiftc`: `main.swift` (status item,
 clicks, icon bar, menu mirroring), `Hiding.swift` (private allow-list), `AX.swift`
-(Accessibility inventory), `Icons.swift`, `Settings.swift`. There is no test suite; describe
+(Accessibility inventory), `Icons.swift`, `Settings.swift`. The Settings, About and Welcome windows use
+[PadinaDesignSystem](https://github.com/roypadina/PadinaDesignSystem): `build.sh` fetches the one tag it names, checks its
+commit and links it into the app. There is no test suite; describe
 how you verified your change in the PR.
 
 ## Workflow

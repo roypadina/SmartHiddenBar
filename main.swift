@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import PadinaDesignSystem
 import SwiftUI
 
 // Hides every menu bar item left of our icon (left click toggles), lists them all and mirrors the chosen
@@ -45,12 +46,9 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var iconTrusted = AXIsProcessTrusted()  // the Accessibility state updateIcon last drew (refreshHide redraws on a change)
     var alerted = false  // missing-API alert shown this launch
     var rehide: Timer?
-    lazy var settings: NSWindow = {
-        let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+    @MainActor lazy var settings: NSWindow = {
+        let w = PDSettingsWindow.make(SettingsRoot(), width: 520, height: UsageData.endpoint().isEmpty ? 620 : 720, autosave: "SettingsWindow")
         w.title = "SmartHiddenBar Settings"
-        w.styleMask = [.titled, .closable]
-        w.isReleasedWhenClosed = false
-        w.center()
         return w
     }()
     var assertion: NSObject?  // held = restriction active; released = full bar back
