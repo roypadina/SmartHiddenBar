@@ -20,7 +20,7 @@ enum GuideApp {
     static func present(_ window: NSWindow) { AccessoryWindows.shared.show(window) }
 
     /// A release with Added/Changed entries that deliberately gets no What's New page: set to that version.
-    static let reviewedFor = "1.9.1"
+    static let reviewedFor = "1.10.0"
 
     static let tour: [GuidePage] = [
         GuidePage(tour: "menu-bar", introduced: "1.8.0",
@@ -64,10 +64,10 @@ enum GuideApp {
                   title: "New menu bar apps always show up",
                   text: "A menu bar app installed or relaunched while items were hidden no longer goes missing. In Settings › Always Hidden, choose whether new apps start Shown or Hidden; it never puts them on the Always Hidden list.",
                   picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden"),
-        GuidePage(news: "fixes", introduced: "1.9.1", updated: "1.9.2",
+        GuidePage(news: "fixes", introduced: "1.9.1", updated: "1.10.0",
                   changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
-                  text: "Maintenance release: small internal fixes, nothing changes in how you use the app.",
+                  text: "The Guide and What's New windows use the app's own colours. In Report a Bug and Request a Feature, the example text in the title field is dimmed.",
                   picture: "A menu bar with a notch, a few app icons and the SmartHiddenBar icon to their right.", art: .menuBar)
     ]
 }
