@@ -66,7 +66,7 @@ It will not work on earlier versions (see [Limitations](#limitations)).
 
 ### First launch
 
-**Not notarized.** SmartHiddenBar is signed with a self-signed identity (no Apple Developer ID), so macOS may block the first launch. Open
+**Not notarized.** SmartHiddenBar is signed with my own certificate (no Apple Developer ID), so macOS may block the first launch. Open
 **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (right-click → Open
 no longer works on macOS 15+), or clear quarantine once:
 
