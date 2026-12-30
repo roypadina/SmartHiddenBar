@@ -637,7 +637,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-guide") {
 // Hidden, review only: the feedback card and report form as PNGs (FeedbackRender.swift).
 if let i = CommandLine.arguments.firstIndex(of: "--render-feedback") {
     let dir = CommandLine.arguments.dropFirst(i + 1).first ?? NSTemporaryDirectory() + "feedback-renders/SmartHiddenBar"
-    exit(MainActor.assumeIsolated { renderFeedback(to: URL(fileURLWithPath: dir, isDirectory: true)) } ? 0 : 1)
+    let stage = ProcessInfo.processInfo.environment["WELCOME_STAGE"]
+    exit(MainActor.assumeIsolated { renderFeedback(to: URL(fileURLWithPath: dir, isDirectory: true), welcomeStage: stage) } ? 0 : 1)
 }
 
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)  // a menu press blocks until the menu closes

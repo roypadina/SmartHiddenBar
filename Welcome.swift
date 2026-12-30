@@ -20,7 +20,10 @@ enum WelcomeWindow {
             w.center()
             window = w
         }
-        if let window { AccessoryWindows.shared.show(window) }
+        if let window {
+            UsageData.holdUntilClosed(window)
+            AccessoryWindows.shared.show(window)
+        }
     }
 }
 
@@ -48,6 +51,7 @@ struct WelcomeView: View {
                     "Open SmartHiddenBar again from Applications to get Settings, or check System Settings > Menu Bar.")
             }
             PDGroup { LaunchAtLoginToggle() }
+            UsageDataWelcomeToggle()
             SupportBox()
         } leading: {
             if trusted {
@@ -114,6 +118,30 @@ struct SupportBox: View {
         PDGroup {
             PDLine("Free and open source", caption: "If SmartHiddenBar saves you time, a coffee on Ko-fi keeps the next one coming.", strong: true) {
                 Link("Support on Ko-fi ☕", destination: kofiURL).pdButton(tip: "Open ko-fi.com in the browser")
+            }
+        }
+    }
+}
+
+/// The switch with one short line, for the Welcome window. The same in every app.
+private struct UsageDataWelcomeToggle: View {
+    @State private var on = UsageData.enabled
+
+    private var binding: Binding<Bool> {
+        Binding(get: { on }, set: { value in
+            on = value
+            UsageData.enabled = value
+        })
+    }
+
+    var body: some View {
+        if !UsageData.endpoint().isEmpty {
+            PDGroup {
+                PDToggle(
+                    "Share anonymous usage data",
+                    caption: "Once a day, with a random ID: app and macOS versions, settings, use counts and which of my other apps are installed. Change it later in Settings › Usage Data.",
+                    isOn: binding
+                )
             }
         }
     }

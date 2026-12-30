@@ -1,9 +1,16 @@
 import SwiftUI
 
+/// Match the active switch appearance without ordering the window onscreen.
+private final class FeedbackRenderActiveWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    @objc(_hasActiveAppearance) var active: Bool { true }
+    @objc(hasKeyAppearance) var keyAppearance: Bool { true }
+}
+
 /// `--render-feedback <dir>`: the feedback card and the report form as PNGs, light and dark (review only). Draws offscreen:
 /// no status item, Accessibility, Sparkle, defaults or log.
 @MainActor
-func renderFeedback(to dir: URL) -> Bool {
+func renderFeedback(to dir: URL, welcomeStage: String? = nil) -> Bool {
     _ = NSApplication.shared
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let app = FeedbackApp(name: "SmartHiddenBar", slug: "smarthiddenbar", repo: "roypadina/SmartHiddenBar", compiledEndpoint: "http://127.0.0.1:8787",
@@ -13,7 +20,9 @@ func renderFeedback(to dir: URL) -> Bool {
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
         host.frame.size = CGSize(width: width, height: host.fittingSize.height)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let window = welcomeStage != nil
+            ? FeedbackRenderActiveWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            : NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = host
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))  // let SwiftUI settle before drawing
         host.layoutSubtreeIfNeeded()
@@ -22,6 +31,16 @@ func renderFeedback(to dir: URL) -> Bool {
         return (try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))) != nil
     }
     var ok = true
+    if let welcomeStage {
+        let endpoint = UsageData.endpoint
+        defer { UsageData.endpoint = endpoint }
+        UsageData.endpoint = { app.endpoint }
+        for dark in [false, true] {
+            ok = png(WelcomeView(onOpenSettings: {}, onDone: {}).environment(\.controlActiveState, .key), width: 440,
+                     name: "SmartHiddenBar-\(welcomeStage)", dark: dark) && ok
+        }
+        return ok
+    }
     for dark in [false, true] {
         ok = png(FeedbackCardView(appName: "SmartHiddenBar", accent: Theme.calm, onAccent: Theme.onCalm), width: 396, name: "card", dark: dark) && ok
         for kind in FeedbackKind.allCases {
