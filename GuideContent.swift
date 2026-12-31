@@ -66,7 +66,7 @@ enum GuideApp {
                   picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden"),
         GuidePage(news: "update-choice", introduced: "NEXT",
                   title: "Choose when updates appear",
-                  text: "In Settings › Updates, choose how often to hear about new versions. Choose Quietly to see updates in Settings and the menu. Drag the pop-up to move it or click Later for a reminder.",
+                  text: "In Settings › Updates, choose when a pop-up tells you about a new version: when it is out, once a week or never. Settings and the menu always show it. Drag the pop-up to move it or click Later for a reminder.",
                   picture: "The update choices in Settings.", art: .updates),
         GuidePage(news: "fixes", introduced: "1.9.1", updated: "1.10.1",
                   changed: "Lists the fixes in this update",
@@ -87,9 +87,9 @@ struct GuidePicture: View {
     var body: some View {
         switch art {
         case .updates:
-            UpdateSettingsRows(choice: .constant(.quiet), quietPopUp: .constant(false),
+            UpdateSettingsRows(checks: .constant(true), choice: .constant(.weekly),
                                automaticInstall: false, version: "2.4.0", canCheck: true,
-                               showWhatsNew: {}, check: {})
+                               showWhatsNew: {}, openReleaseNotes: {}, check: {})
                 .frame(width: 470)
         case .menuBar: menuBar(shown: true, wide: true, mark: true)
         case .click: click

@@ -4,6 +4,7 @@ import Sparkle
 @MainActor enum Updates {
     static let notice = UpdateNotice(
         name: "SmartHiddenBar", theme: GuideApp.theme,
+        releaseNotes: URL(string: "https://github.com/roypadina/SmartHiddenBar/blob/main/CHANGELOG.md")!,
         isBusy: { GuideWindow.isShowing || GuideApp.isBusy },
         makeWay: { lister.supportPromptMakeWay() })
     static let controller: SPUStandardUpdaterController = {
