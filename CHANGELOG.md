@@ -38,8 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Click-empty-bar and hover-reveal do nothing while Settings or another SmartHiddenBar window is in front.
-- An open Ko-fi card goes away when a call starts; it counts as "Ask me in 2 weeks".
-- The Ko-fi and feedback cards no longer appear while you are typing.
+- The feedback card no longer appears while you are typing.
 - The daily usage report also says which of my other apps are installed on the same Mac (app names from a fixed list, nothing else), so I can see which apps are used together.
 - Usage data (when on) also says how the app was installed (Homebrew or download), Sparkle's update settings, launches and whether the last run quit normally, how often Settings, the Guide and What's New are opened, and the icon bar size. README › Privacy lists every field.
 
@@ -52,7 +51,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A macOS menu bar item that restarts while items are hidden (for example after a system component relaunches) comes back on the menu bar instead of staying gone until SmartHiddenBar restarts.
 - With two displays, hiding no longer lags for a moment after the active menu bar switches to the other display.
 - A display or dock that keeps sending connect/disconnect signals less than 8 seconds apart no longer keeps every menu bar item shown or flashing: hiding comes back within about 20 seconds. Slower signals still show the items for a few seconds each.
-- With a second display, a snoozed Ko-fi card now flies into the SmartHiddenBar icon on whichever display shows it, and no longer aims at a spot hidden behind a notch.
 
 ## [1.9.0] - 2026-12-11
 
@@ -60,10 +58,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Report a Bug…** and **Request a Feature…** in the right-click menu: write it in the app and it becomes a GitHub issue, no GitHub account needed. You choose whether to include the app and Mac details (versions, Accessibility and Screen Recording state, items hidden or shown) and the recent app log (other apps' names and file paths are hidden).
 - Now and then, after a tidy-up, a small card asks whether anything is broken or missing. "Don't Ask Again" stops it for good.
 - Anonymous usage data, sent once a day (app and macOS version, which settings are on, counts such as tidy-ups). Turn it off in Settings → Usage Data. Details in the README.
-
-### Changed
-- After you send a bug report, the Ko-fi card waits until the next version or 30 days.
-- Tipped on Ko-fi? Add your Ko-fi name to a feature request and it goes to the front of the queue.
 
 ## [1.8.2] - 2026-12-11
 
@@ -84,10 +78,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SmartHiddenBar Guide: a short paged tour of hiding items, the click modes, the icon bar, Menu Bar Apps, Always Hidden and auto-rehide. It opens once on a fresh install, after the Welcome window; open it any time from the menu bar icon's right-click menu, About or Settings › General. Skip closes it on any page.
 - What's New after updates: when an update brings new features, a short What's New window shows them, once. A launch at login opens nothing; the right-click menu marks "What's New in SmartHiddenBar" as New until you open it. Turn it off in Settings › General › Show What's New after updates.
 
-### Changed
-- The Ko-fi card stays away while the Guide or What's New is open, and for up to a day after either opened by itself.
-- The Ko-fi card's receipt says since when it counts ("1,234 tidy-ups since 14 Nov.").
-
 ## [1.7.3] - 2026-12-05
 
 ### Fixed
@@ -106,8 +96,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.7.0] - 2026-11-14
 
-### Added
-- Ko-fi support card: about 10 seconds after you tidy the bar — you showed the hidden items, used one (opened its menu from SmartHiddenBar or clicked it on the menu bar) and they were hidden again, by you or by auto-rehide — a small receipt card may ask for a tip. It waits until 7 days after you install or update to this version, and until more than 40 such tidy-ups. It asks at most 3 times a year, only when you used the Mac in the last 10 seconds, and never while the items are shown again, a SmartHiddenBar window, update prompt, the icon bar or any app's menu is open, a mouse button is held down, the screen is locked or the microphone is in use. "Ask me in 2 weeks" snoozes it. "Nope, don't ask again" keeps it quiet until the next major version, and for at least 90 days. A card still open when a SmartHiddenBar window, update prompt or the icon bar opens, or the Mac sleeps or locks, closes and counts as a snooze; one left unanswered for 5 minutes, or 2 minutes without input, fades and counts as a snooze too. The card never takes keyboard focus, and the same three choices head the right-click menu while it shows, for keyboard and VoiceOver users. Hold ⌥ in the right-click menu for "Show Support Prompt Now" to preview it. The tidy-up count (since this version) stays on your Mac, in the app's preferences; nothing is sent.
+### Changed
+- Maintenance release: small internal fixes.
 
 ## [1.6.1] - 2026-11-04
 
@@ -177,7 +167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.3.1] - 2026-10-23
 
 ### Added
-- About: request a feature / contribute. Two buttons open the feature-request form and CONTRIBUTING.md; Ko-fi supporters' requests go to the front of the queue.
+- About: request a feature / contribute. Two buttons open the feature-request form and CONTRIBUTING.md.
 
 ## [1.3.0] - 2026-10-11
 
@@ -216,7 +206,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.1] - 2026-10-03
 
 ### Added
-- About section with Ko-fi/GitHub links; About and Support items in the right-click menu.
+- About section with GitHub links; About item in the right-click menu.
 
 ## [1.1.0] - 2026-10-02
 

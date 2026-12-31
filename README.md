@@ -140,7 +140,7 @@ The complete list of fields is one function: `UsageData.report` in [UsageData.sw
 
 **Bug reports and feature requests** you send from the app (**Report a Bug…**, **Request a Feature…** in the right-click menu) go through the same relay and become public GitHub issues. They hold what you type (title and details, plus a Ko-fi name if you add one), the app and Mac details shown under the checkbox (app version and build, macOS version, Apple Silicon or Intel, Accessibility and Screen Recording granted or not, items hidden, shown or disabled; ticked by default, untick to leave them out), how many seconds the form was open (a bot check) and, only if you tick it, the last 30 lines of the app log with other apps' names and bundle ids and file paths hidden. Source builds open GitHub in your browser instead and send nothing.
 
-The app also writes a small log to `~/Library/Logs/SmartHiddenBar.log` (hide decisions and errors) and preferences to the defaults domain `com.roypadina.SmartHiddenBar`. The only other network access is the update check: if enabled, SmartHiddenBar downloads the release feed from GitHub daily or weekly, sending nothing about you.
+The app also writes a small log to `~/Library/Logs/SmartHiddenBar.log` (hide decisions and errors) and preferences to the defaults domain `com.roypadina.SmartHiddenBar`. The only other network access is the update check: if enabled, SmartHiddenBar downloads the release feed from GitHub once a day, sending nothing about you.
 
 ## Updating
 
