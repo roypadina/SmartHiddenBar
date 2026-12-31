@@ -64,7 +64,7 @@ enum GuideApp {
                   title: "New menu bar apps always show up",
                   text: "A menu bar app installed or relaunched while items were hidden no longer goes missing. In Settings › Always Hidden, choose whether new apps start Shown or Hidden; it never puts them on the Always Hidden list.",
                   picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden"),
-        GuidePage(news: "update-choice", introduced: "NEXT",
+        GuidePage(news: "update-choice", introduced: "1.11.0",
                   title: "Choose when updates appear",
                   text: "In Settings › Updates, choose when a pop-up tells you about a new version: when it is out, once a week or never. Settings and the menu always show it. Drag the pop-up to move it or click Later for a reminder.",
                   picture: "The update choices in Settings.", art: .updates),
