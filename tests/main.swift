@@ -1,7 +1,7 @@
 import AppKit
 
 // Self-check for the pure hide logic, the Ko-fi and feedback cards' ask rules and the usage-data report (no app, no Accessibility needed):
-//   swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift GuideState.swift FeedbackKit.swift UsageData.swift UsageSettings.swift tests/main.swift -o build/selfcheck && build/selfcheck
+//   swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift Changelog.swift GuideState.swift FeedbackKit.swift UsageData.swift UsageSettings.swift tests/main.swift -o build/selfcheck && build/selfcheck
 
 /// Our item's frame as the bar currently lays it out; the walks below re-lay it out while they run, like MenuBarAgent.
 final class Bar: @unchecked Sendable {
@@ -195,7 +195,7 @@ precondition(snap["alwaysHidden"] == "1-2" && snap["shortcutToggle"] == "true" &
              && snap["clickMode"] == "cycle+toggle" && snap["multiDisplay"] == "true" && snap["itemsHidden"] == "true", "settings snapshot values")
 precondition(snap.values.allSatisfy { $0.count <= 12 }, "settings carry enums/bools/buckets only")
 precondition(UsageData.launchCounts(wasRunning: true) == ["launches", "uncleanExits"]
-             && UsageData.updateSettings(info: [:], defaults: usage, sparkle: false) == ["updateChecks": "none"]
+             && MainActor.assumeIsolated { UsageData.updateSettings(info: [:], defaults: usage, sparkle: false) } == ["updateChecks": "none"]
              && UsageData.installSource(app: URL(fileURLWithPath: "/tmp/X.app"), sandboxed: true, caskrooms: ["/nonexistent"]) == "unknown", "usage kit")
 precondition(UsageSettings.snapshot(usage, clickModes: [], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "none", "no screens: none")
 precondition(UsageSettings.snapshot(usage, clickModes: ["cycle", "toggle", "bar", "x"], launchAtLogin: false, accessibility: false, screenRecording: false)["clickMode"] == "other",

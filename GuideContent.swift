@@ -64,6 +64,10 @@ enum GuideApp {
                   title: "New menu bar apps always show up",
                   text: "A menu bar app installed or relaunched while items were hidden no longer goes missing. In Settings › Always Hidden, choose whether new apps start Shown or Hidden; it never puts them on the Always Hidden list.",
                   picture: "The Always Hidden section of Settings with New menu bar apps set to Shown.", art: .alwaysHidden, guide: "always-hidden"),
+        GuidePage(news: "update-choice", introduced: "NEXT",
+                  title: "Choose when updates appear",
+                  text: "In Settings › Updates, choose how often to hear about new versions. Choose Quietly to see updates in Settings and the menu. Drag the pop-up to move it or click Later for a reminder.",
+                  picture: "The update choices in Settings.", art: .updates),
         GuidePage(news: "fixes", introduced: "1.9.1", updated: "1.10.1",
                   changed: "Lists the fixes in this update",
                   title: "Fixes in this update",
@@ -73,7 +77,7 @@ enum GuideApp {
 }
 
 /// One picture per page; a What's New page adds its case here and its view in `GuidePicture`.
-enum GuideArt: CaseIterable { case menuBar, click, iconBar, apps, alwaysHidden, general, reopen }
+enum GuideArt: CaseIterable { case menuBar, click, iconBar, apps, alwaysHidden, general, reopen, updates }
 
 /// One page's picture. Drawn mocks with made-up apps: the real menu bar and Settings list the user's own apps,
 /// which must never show in a picture. Only SmartHiddenBar's own icons are real.
@@ -82,6 +86,11 @@ struct GuidePicture: View {
 
     var body: some View {
         switch art {
+        case .updates:
+            UpdateSettingsRows(choice: .constant(.quiet), quietPopUp: .constant(false),
+                               automaticInstall: false, version: "2.4.0", canCheck: true,
+                               showWhatsNew: {}, check: {})
+                .frame(width: 470)
         case .menuBar: menuBar(shown: true, wide: true, mark: true)
         case .click: click
         case .iconBar: iconBar

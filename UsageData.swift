@@ -9,6 +9,7 @@ import AppKit
 enum UsageData {
     static var slug = ""  // app key in the report
     static var endpoint: () -> String = { "" }  // empty = never sends
+    static var updateChoice: ([String: Any], UserDefaults) -> String = { _, _ in "unset" }
     /// Test runs, XCTest and bare `swift run` (no bundle id) never send.
     static var blocked = Bundle.main.bundleIdentifier == nil || NSClassFromString("XCTestCase") != nil
 
@@ -201,12 +202,12 @@ enum UsageData {
         return folder == "/Applications" || folder == NSHomeDirectory() + "/Applications" ? "direct" : "other"
     }
 
-    /// Sparkle's own stored choices: automatic checks ("unset" = not asked yet), automatic install, a skipped version.
-    nonisolated static func updateSettings(info: [String: Any], defaults: UserDefaults, sparkle: Bool) -> [String: String] {
+    /// Sparkle’s update preference ("unset" = not asked yet), automatic install, a skipped version.
+    static func updateSettings(info: [String: Any], defaults: UserDefaults, sparkle: Bool) -> [String: String] {
         guard sparkle else { return ["updateChecks": "none"] }
         func flag(_ key: String) -> Bool? { defaults.object(forKey: key) != nil ? defaults.bool(forKey: key) : info[key] as? Bool }
         return [
-            "updateChecks": flag("SUEnableAutomaticChecks").map { String($0) } ?? "unset",
+            "updateChecks": updateChoice(info, defaults),
             "autoInstall": String(flag("SUAutomaticallyUpdate") ?? false),
             "skippedVersion": String(["SUSkippedVersion", "SUSkippedMajorVersion"].contains { defaults.object(forKey: $0) != nil }),
         ]

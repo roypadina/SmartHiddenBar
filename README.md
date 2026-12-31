@@ -131,7 +131,7 @@ menu items pressed, through the Accessibility API (`AXExtrasMenuBar`). Mirroring
 - how long ago SmartHiddenBar was first run (or first run with the version that added the Ko-fi card), in ranges (0, 1, 2–7, 8–30, 31–90, 91+ days);
 - which of my other apps are installed on this Mac: only their names, checked against a fixed list of my apps (for example MeetAlert or PullPing);
 - which settings are on: booleans, choices and count ranges (0, 1–2, 3–5, 6–10, 11+), such as items hidden or shown, auto-rehide time, click mode, whether a shortcut is set (never which keys), the icon bar size, how many apps are always hidden, and whether Accessibility and Screen Recording are granted ([the full list](UsageSettings.swift), `UsageSettings.snapshot`);
-- how SmartHiddenBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (automatic checks on, off or not asked yet, automatic install on/off, whether you skipped a version);
+- how SmartHiddenBar was installed (Homebrew, downloaded into Applications, or elsewhere; found from Homebrew's folder names and links, no file is read) and its update settings (update choice, automatic install on/off, whether you skipped a version);
 - counts since the last report: launches, launches after a run that did not quit normally (a crash, force quit or power loss), Settings, the Guide and What's New opened by you, tidy-ups, times items were shown, icon bar and mirrored menus opened, and which button you chose on the feedback and Ko-fi cards.
 
 The complete list of fields is one function: `UsageData.report` in [UsageData.swift](UsageData.swift). The report goes through a small relay I run on Cloudflare, which stores it (one row per install per day, no IP address) and passes it on to [TelemetryDeck](https://telemetrydeck.com) (EU-hosted, built for privacy). Neither stores your IP address. The first report waits at least 24 hours after you install or update to a version that has the switch.
@@ -140,13 +140,11 @@ The complete list of fields is one function: `UsageData.report` in [UsageData.sw
 
 **Bug reports and feature requests** you send from the app (**Report a Bug…**, **Request a Feature…** in the right-click menu) go through the same relay and become public GitHub issues. They hold what you type (title and details, plus a Ko-fi name if you add one), the app and Mac details shown under the checkbox (app version and build, macOS version, Apple Silicon or Intel, Accessibility and Screen Recording granted or not, items hidden, shown or disabled; ticked by default, untick to leave them out), how many seconds the form was open (a bot check) and, only if you tick it, the last 30 lines of the app log with other apps' names and bundle ids and file paths hidden. Source builds open GitHub in your browser instead and send nothing.
 
-The app also writes a small log to `~/Library/Logs/SmartHiddenBar.log` (hide decisions and errors) and preferences to the defaults domain `com.roypadina.SmartHiddenBar`. The only other network access is the update check: SmartHiddenBar asks once (on its second launch) whether to check for updates automatically; with your yes it downloads the release feed from GitHub once a day, sending nothing about you.
+The app also writes a small log to `~/Library/Logs/SmartHiddenBar.log` (hide decisions and errors) and preferences to the defaults domain `com.roypadina.SmartHiddenBar`. The only other network access is the update check: if enabled, SmartHiddenBar downloads the release feed from GitHub daily or weekly, sending nothing about you.
 
 ## Updating
 
-SmartHiddenBar asks once whether to check for updates automatically; with your yes it checks once a day and asks
-before installing a new version. **Check for Updates…** (right-click menu, About window or Settings → About) checks
-now, and reads **Install Update X.Y.Z…** once one is found. An in-app update needs no `xattr` step and keeps the
+In **Settings → Updates**, choose **Right away**, **Once a week**, **Quietly** or **Never check**. Quietly keeps the offer in Settings and the menu. Use **Check for Updates…** to check now. An in-app update needs no `xattr` step and keeps the
 Accessibility grant. Homebrew users can also run `brew upgrade --cask smarthiddenbar`.
 
 ## Build from source

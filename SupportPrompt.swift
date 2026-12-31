@@ -209,7 +209,7 @@ enum Theme {
 /// VoiceOver users get the same three actions in the status menu instead.
 @MainActor
 enum SupportPanel {
-    private static var panel: NSPanel?
+    private static var panel: PopupMovePanel?
     static var current: NSPanel? { panel }  // a card's delayed close checks it is still the one on screen
     private static var onAnswer: ((SupportPromptState.Answer) -> Void)?
     private static var onClosed: (@MainActor () -> Void)?  // @MainActor = Sendable: close()'s completion captures it
@@ -224,7 +224,7 @@ enum SupportPanel {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(location) }) ?? NSScreen.main else {
             return onClosed()
         }
-        let p = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        let p = PopupMovePanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         p.isReleasedWhenClosed = false  // Swift owns it via `panel`
         p.isFloatingPanel = true
         p.level = .floating
@@ -235,6 +235,13 @@ enum SupportPanel {
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let host = NSHostingView(rootView: SupportPromptView(tidyUps: tidyUps, itemsHidden: itemsHidden, since: since))
         p.contentView = host
+        let move = PopupMove()
+        p.popupMove = move
+        move.attach(to: p) { size in
+            let insets = SupportPanel.insets
+            return PopupMove.Card(width: size.width - insets.leading - insets.trailing,
+                                  leftInset: insets.leading, topInset: insets.top)
+        }
         let size = host.fittingSize
         let visible = screen.visibleFrame  // card lands 12pt in from the top-right corner (= the insets)
         p.setFrame(NSRect(x: visible.maxX - size.width, y: visible.maxY - size.height,
@@ -248,9 +255,12 @@ enum SupportPanel {
             "SmartHiddenBar: \(tidyUps.formatted()) tidy-ups\(SupportPromptView.sinceText(since).map { " since \($0)" } ?? ""), your menu bar out of the way. Tip a coffee on Ko-fi? Options are in the SmartHiddenBar menu: right-click its icon."
         ).post()
         Task {  // unanswered 5 min, 2 min without input (walked off), or a call started: fade away as "Ask me in 2 weeks"
-            for _ in 0..<20 {
+            var ticks = 0
+            while ticks < 20 {
                 try? await Task.sleep(for: .seconds(15))
                 guard panel === p else { return }
+                guard !move.isDragging else { continue }
+                ticks += 1
                 if idleSeconds() > 120 || micInUse() { break }
             }
             respond(.snooze)
@@ -301,6 +311,7 @@ enum SupportPanel {
     static func close() {
         guard let p = panel else { return }
         panel = nil
+        p.popupMove?.detach()
         onAnswer = nil
         let closed = onClosed
         onClosed = nil

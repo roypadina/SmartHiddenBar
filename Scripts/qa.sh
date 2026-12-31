@@ -20,7 +20,7 @@ run_tests() {   # $1 = tier, $2 = filter (may be empty); output goes to the log.
     # signed, never installs to /Applications, never runs the app), so fixes outside qa/Sources are compiled too.
     (cd qa && swift test --parallel --num-workers "${QA_WORKERS:-4}" ${2:+--filter "$2"}) || return
     [ -n "$2" ] && return 0
-    mkdir -p build && swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift GuideState.swift FeedbackKit.swift \
+    mkdir -p build && swiftc -target arm64-apple-macos27.0 AX.swift SupportPromptState.swift Changelog.swift GuideState.swift FeedbackKit.swift \
         UsageData.swift UsageSettings.swift tests/main.swift -o build/selfcheck && build/selfcheck || return
     [ "$1" = full ] || return 0
     CI=1 ./build.sh

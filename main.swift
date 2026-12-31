@@ -422,7 +422,9 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         apps.submenu = appsMenu()
         menu.addItem(apps)
         menu.addItem(.separator())
-        menu.addItem(row(MainActor.assumeIsolated { Updates.menuTitle }, #selector(checkForUpdates), ""))
+        let update = row(MainActor.assumeIsolated { Updates.menuTitle }, #selector(checkForUpdates), "")
+        update.isEnabled = MainActor.assumeIsolated { Updates.canCheck }
+        menu.addItem(update)
         menu.addItem(.separator())
         menu.addItem(row("Settings…", #selector(openSettings), "settingsShortcut", fallback: ","))
         menu.addItem(.separator())

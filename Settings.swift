@@ -167,7 +167,6 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("SmartHiddenBar").font(PDType.title)
                             Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")").foregroundStyle(theme.secondaryInk)
-                            Button("Check for Updates…") { Updates.check() }.pdButton(small: true, tip: "Look for a newer version")
                         }
                     }
                 }
@@ -184,6 +183,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            UpdateSettingsGroup(notice: Updates.notice)
         }
         .onAppear { usageData = UsageData.enabled }  // `defaults write … usageDataEnabled` may have changed it
         // ponytail: permission state refreshes when the app reactivates (e.g. back from System Settings), not live.
@@ -277,7 +277,7 @@ struct AboutView: View {
                 Text("SmartHiddenBar").font(PDType.font(22, .heavy))
                 Text("Version \(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))")
                     .font(PDType.meta).foregroundStyle(theme.secondaryInk)
-                Button("Check for Updates…") { Updates.check() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
+                Button("Check for Updates…") { Updates.notice.checkForUpdates() }.pdButton(tip: "Look for a newer version").padding(.top, 4)
             }
             VStack(spacing: 8) {
                 Text("Made by Roy Padina").font(PDType.title)

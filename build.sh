@@ -37,6 +37,7 @@ fi
 echo "FeedbackEndpoint: ${FEEDBACK_ENDPOINT:-none (reports open GitHub in the browser, no usage data)}"
 I=Assets/icons/$SET
 cp "$I"/menubar-hidden.png "$I"/menubar-hidden@2x.png "$I"/menubar-shown.png "$I"/menubar-shown@2x.png "$I"/AppIcon.icns "$APP/Contents/Resources/"
+cp CHANGELOG.md "$APP/Contents/Resources/"
 rm -rf "$APP/Contents/Frameworks" && mkdir -p "$APP/Contents/Frameworks"
 ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"  # ditto keeps its symlinks
 # A stable identity keeps the Accessibility grant across rebuilds; ad-hoc (-) gets a new hash each build.
@@ -61,8 +62,8 @@ if [ -n "$RELEASE" ]; then
     VER=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
     D=$(mktemp -d)
     cp build/SmartHiddenBar.zip "$D/"
-    # This version's CHANGELOG section becomes the update prompt's release notes.
-    awk -v v="## [$VER]" 'index($0, v) == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$D/SmartHiddenBar.md"
+    # Include the offered release and its history so the app can show every change since the installed version.
+    awk -v v="## [$VER]" 'index($0, v) == 1 {f=1} /^\[[^]]+\]:/ {next} f' CHANGELOG.md > "$D/SmartHiddenBar.md"
     rm -f build/appcast.xml  # generate_appcast merges into an existing file
     "$SPARKLE/bin/generate_appcast" --embed-release-notes \
       --download-url-prefix "https://github.com/roypadina/SmartHiddenBar/releases/download/v$VER/" -o build/appcast.xml "$D"
