@@ -12,7 +12,7 @@ func log(_ s: String) {
     if let h = try? FileHandle(forWritingTo: logURL) { h.seekToEndOfFile(); h.write(line); try? h.close() } else { try? line.write(to: logURL) }
 }
 
-final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     let bar: NSPanel = {
@@ -422,9 +422,7 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
         apps.submenu = appsMenu()
         menu.addItem(apps)
         menu.addItem(.separator())
-        let update = row(MainActor.assumeIsolated { Updates.menuTitle }, #selector(checkForUpdates), "")
-        update.isEnabled = MainActor.assumeIsolated { Updates.canCheck }
-        menu.addItem(update)
+        menu.addItem(row(MainActor.assumeIsolated { Updates.menuTitle }, #selector(checkForUpdates), ""))
         menu.addItem(.separator())
         menu.addItem(row("Settings…", #selector(openSettings), "settingsShortcut", fallback: ","))
         menu.addItem(.separator())
@@ -463,6 +461,11 @@ final class Lister: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func noop() {}
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(checkForUpdates) { return MainActor.assumeIsolated { Updates.canCheck } }
+        return true
+    }
 
     @MainActor @objc func showAbout() { AboutWindow.show() }
     @MainActor @objc func checkForUpdates() { Updates.check() }

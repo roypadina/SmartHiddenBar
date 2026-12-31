@@ -1,6 +1,14 @@
 import XCTest
 
 final class SourceGuardQATests: QACase {
+    func testUpdateMenuItemUsesAppKitValidation() {
+        let source = appSource("main.swift")
+        XCTAssertTrue(source.contains { $0.contains("class Lister:") && $0.contains("NSMenuItemValidation") })
+        XCTAssertTrue(funcBody(source, "validateMenuItem")?.contains {
+            $0.contains("#selector(checkForUpdates)") && $0.contains("Updates.canCheck")
+        } ?? false)
+    }
+
     func test_X01_statusItemNeverGetsTooltip() {
         let uses = appSources().flatMap { f in f.lines.filter { $0.contains(".toolTip") }.map { (f.file, $0) } }
         guard uses.contains(where: { $0.1.contains("b.toolTip = e.name") }) else {
